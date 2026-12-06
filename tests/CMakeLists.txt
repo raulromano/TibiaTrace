@@ -8,6 +8,7 @@ add_executable(TibiaTraceTests
   test_compression.cpp
   test_rsa.cpp
   test_network_message.cpp
+  test_redact.cpp
   ${CMAKE_SOURCE_DIR}/src/crypto/Xtea.cpp
   ${CMAKE_SOURCE_DIR}/src/crypto/Compression.cpp
   ${CMAKE_SOURCE_DIR}/src/crypto/Rsa.cpp

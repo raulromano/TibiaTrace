@@ -74,8 +74,8 @@ bool tryTranslateClientLoginRsa(
 	const uint8_t* xteaKeyData = &decryptedRsaBlock[1];
 	xteaKeys.setXteaKeys(xteaKeyData);
 
-	spdlog::debug("XTEA key extracted: {:08X} {:08X} {:08X} {:08X}", xteaKeys.key[0], xteaKeys.key[1], xteaKeys.key[2],
-	              xteaKeys.key[3]);
+	// A chave XTEA da sessao nunca vai para o log.
+	spdlog::debug("XTEA key extracted from RSA block.");
 
 	// Re-encripta com chave publica do servidor destino (selecionada pela GUI)
 	std::vector<uint8_t> reencryptedRsaBlock(ttrace::utils::constants::RSA_BLOCK_SIZE);

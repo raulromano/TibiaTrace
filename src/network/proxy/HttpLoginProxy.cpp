@@ -7,6 +7,7 @@
 #include <curl/curl.h>
 
 #include "network/store/GameEndpointStore.hpp"
+#include "utils/Redact.hpp"
 #include "utils/StringUtils.hpp"
 
 using json = nlohmann::json;
@@ -94,10 +95,12 @@ static bool curlPostJson(const std::string& url, const std::string& body, long& 
 }
 
 static void rewriteWorldsInPlace(json& jsonLogin, int rewritePort) {
-	spdlog::debug("[rewriteWorldsInPlace] entering with jsonLogin = {}", jsonLogin.dump());
+	spdlog::debug("[rewriteWorldsInPlace] entering with jsonLogin = {}",
+	              ttrace::utils::redact::redactJson(jsonLogin).dump());
 
 	auto rewriteInObject = [&](json& jsonLoginRewrite) {
-		spdlog::debug("[rewriteWorldsInPlace] rewriting jsonLoginRewrite = {}", jsonLoginRewrite.dump());
+		spdlog::debug("[rewriteWorldsInPlace] rewriting jsonLoginRewrite = {}",
+		              ttrace::utils::redact::redactJson(jsonLoginRewrite).dump());
 
 		auto setIf = [&](const char* k, const char* v) {
 			if (jsonLoginRewrite.contains(k) && jsonLoginRewrite[k].is_string()) {
@@ -167,19 +170,21 @@ static void rewriteWorldsInPlace(json& jsonLogin, int rewritePort) {
 			rewriteInObject(jsonLogin);
 		}
 
-		spdlog::debug("[rewriteWorldsInPlace] jsonLogin after rewrite = {}", jsonLogin.dump());
+		spdlog::debug("[rewriteWorldsInPlace] jsonLogin after rewrite = {}",
+		              ttrace::utils::redact::redactJson(jsonLogin).dump());
 	}
 }
 
 static std::string makeHttpOkJson(const std::string& body) {
-	spdlog::info("\n\n[makeHttpOkJson] body={}\n\n", body);
+	// O corpo carrega sessionkey/tokens da conta: so o tamanho vai para o log.
+	spdlog::info("[makeHttpOkJson] respondendo 200 com {} bytes", body.size());
 	std::ostringstream oss;
 	oss << "HTTP/1.1 200 OK\r\n";
 	oss << "Content-Type: application/json\r\n";
 	oss << "Content-Length: " << body.size() << "\r\n";
 	oss << "Connection: close\r\n\r\n";
 	oss << body;
-	spdlog::debug("[makeHttpOkJson] generated HTTP response = {}", oss.str());
+	spdlog::debug("[makeHttpOkJson] corpo (redigido) = {}", ttrace::utils::redact::redactJsonText(body));
 	return oss.str();
 }
 
@@ -193,7 +198,7 @@ static std::string makeHttpBadRequest(const std::string& msg) {
 	oss << "Content-Length: " << body.size() << "\r\n";
 	oss << "Connection: close\r\n\r\n";
 	oss << body;
-	spdlog::info("[{}] generated HTTP response={}", __FUNCTION__, oss.str());
+	spdlog::debug("[{}] generated HTTP response ({} bytes)", __FUNCTION__, oss.str().size());
 	return oss.str();
 }
 
@@ -205,7 +210,7 @@ static std::string makeHttpUpstreamError(const std::string& msg) {
 	oss << "Content-Length: " << body.size() << "\r\n";
 	oss << "Connection: close\r\n\r\n";
 	oss << body;
-	spdlog::info("[{}] generated HTTP response body={}, msg={}", __FUNCTION__, oss.str(), msg);
+	spdlog::info("[{}] respondendo 502: {}", __FUNCTION__, msg);
 	return oss.str();
 }
 
@@ -278,7 +283,7 @@ struct HttpLoginProxy::Session : public std::enable_shared_from_this<HttpLoginPr
 			ttrace::utils::strings::trim(key);
 			ttrace::utils::strings::trim(val);
 			reqHeaders[ttrace::utils::strings::toLower(key)] = val;
-			spdlog::debug("[{}] HTTP header: {} = {}", __FUNCTION__, key, val);
+			spdlog::debug("[{}] HTTP header: {} = {}", __FUNCTION__, key, ttrace::utils::redact::redactHeaderValue(key, val));
 		}
 
 		if (ttrace::utils::strings::toLower(method) != "post") {
@@ -557,9 +562,11 @@ struct HttpLoginProxy::Session : public std::enable_shared_from_this<HttpLoginPr
 			if (hasWorldInfo) {
 				int worldsFound = endpointStore.updateFromLoginJson(jsonLogin);
 				if (worldsFound <= 0) {
-					const size_t sample = std::min<size_t>(upstreamResp.size(), 512);
-					spdlog::warn("[{}] Nao foi possivel extrair worlds do JSON. Amostra: {}", __FUNCTION__,
-					             upstreamResp.substr(0, sample));
+					std::string sample = ttrace::utils::redact::redactJson(jsonLogin).dump();
+					if (sample.size() > 512) {
+						sample.resize(512);
+					}
+					spdlog::warn("[{}] Nao foi possivel extrair worlds do JSON. Amostra (redigida): {}", __FUNCTION__, sample);
 				}
 				// 2) Reescreve para apontar para 127.0.0.1:rewritePort
 				rewriteWorldsInPlace(jsonLogin, rewritePort);

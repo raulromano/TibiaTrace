@@ -24,6 +24,7 @@
 #include "protocol/parsers/NetworkMessage.hpp"
 #include "utils/Common.hpp"
 #include "utils/Constants.hpp"
+#include "utils/Redact.hpp"
 
 // Nota: o range do magic_enum (0-255) e configurado em pch.hpp antes de incluir magic_enum.hpp
 // Isso permite que o magic_enum reconheca todos os opcodes do Tibia (0x00 - 0xFF)
@@ -223,10 +224,8 @@ void clientSendPendingGame(NetworkMessage& msg, bool printLog = true,
 			return;
 		}
 
-		uint32_t xteaKey1 = msg.getU32();
-		uint32_t xteaKey2 = msg.getU32();
-		uint32_t xteaKey3 = msg.getU32();
-		uint32_t xteaKey4 = msg.getU32();
+		// Chave XTEA da sessao (4 x u32): pulada, nunca exibida
+		msg.skipBytes(16);
 
 		bool isGameMaster = msg.getBool();
 		std::string sessionKey = msg.getString();
@@ -269,14 +268,14 @@ void clientSendPendingGame(NetworkMessage& msg, bool printLog = true,
 			log.out << std::format(
 			    "[CLIENT] Opcode: 0x{:02X} ({}) - {}"
 			    "\n--- operatingSystem: {} protocolVersion: {} clientVersion: {} clientVersionString: '{}', "
-			    "\n--- assetHashIdentifier: '{}', gamePreviewState: {}, XTEA Keys: {:08X} {:08X} {:08X} {:08X}, "
+			    "\n--- assetHashIdentifier: '{}', gamePreviewState: {}, XTEA Keys: {}, "
 			    "isGameMaster: = {}, "
 			    "\n--- sessionKey = '{}', linuxString1 = '{}', linuxString2 = '{}', characterName = '{}', "
 			    "\n--- timeStamp: = {}, randNumber: = {}, otclientV8String: = '{}', otclientV8Version: = {}",
 			    msg.getOpcode(), static_cast<unsigned>(msg.getOpcode()), msg.getOpcodeName(), operatingSystem,
-			    protocolVersion, clientVersion, clientVersionString, assetHashIdentifier, gamePreviewState, xteaKey1,
-			    xteaKey2, xteaKey3, xteaKey4, isGameMaster ? "true" : "false", sessionKey, linuxString1, linuxString2,
-			    characterName, timeStamp, randNumber, otclientV8String, otclientV8Version);
+			    protocolVersion, clientVersion, clientVersionString, assetHashIdentifier, gamePreviewState,
+			    ttrace::utils::redact::MASK, isGameMaster ? "true" : "false", ttrace::utils::redact::redactSecret(sessionKey),
+			    linuxString1, linuxString2, characterName, timeStamp, randNumber, otclientV8String, otclientV8Version);
 		}
 
 	} catch (const std::exception& e) {
@@ -2645,7 +2644,8 @@ void clientSendSecondaryLogin(NetworkMessage& msg, bool printLog = true) {
 			CyanLog log;
 			log.out << std::format("[CLIENT] Opcode: 0x{:02X} ({}) - {}"
 			                       "\n--- sessionKey '{}'",
-			                       msg.getOpcode(), static_cast<unsigned>(msg.getOpcode()), msg.getOpcodeName(), sessionKey);
+			                       msg.getOpcode(), static_cast<unsigned>(msg.getOpcode()), msg.getOpcodeName(),
+			                       ttrace::utils::redact::redactSecret(sessionKey));
 		}
 
 	} catch (const std::exception& e) {
