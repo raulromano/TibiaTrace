@@ -107,15 +107,15 @@ TEST_CASE("XTEA com delta customizado (servidor com XTEA proprio)", "[xtea]") {
 	// Vetores calculados com uma implementacao independente (Python), mesma estrutura de 32 rounds
 	const std::vector<uint8_t> expectedDefault = {0x25, 0x60, 0x04, 0xE1, 0xF5, 0x5B, 0xC0, 0xC7,
 	                                              0xFF, 0x8E, 0x2B, 0x33, 0x26, 0x3A, 0x17, 0xF6};
-	const std::vector<uint8_t> expectedCustom = {0x88, 0x81, 0x0A, 0x31, 0x5D, 0x42, 0xF9, 0xDB,
-	                                             0xDC, 0x3F, 0x04, 0xD1, 0x46, 0xE8, 0xA5, 0x9D};
+	const std::vector<uint8_t> expectedCustom = {0x4B, 0x37, 0x5F, 0xC5, 0x2E, 0x69, 0x05, 0x05,
+	                                             0xA3, 0xC6, 0xCE, 0x8C, 0x3E, 0x73, 0x2F, 0x1F};
 
 	CHECK(ttrace::crypto::xteaDelta() == ttrace::crypto::XTEA_DEFAULT_DELTA);
 	std::vector<uint8_t> data = plain;
 	xteaEncrypt(data.data(), data.size(), key);
 	CHECK(data == expectedDefault);
 
-	ttrace::crypto::setXteaDelta(0xAFABC42Du);
+	ttrace::crypto::setXteaDelta(0x12345679u);
 	data = plain;
 	xteaEncrypt(data.data(), data.size(), key);
 	CHECK(data == expectedCustom);
