@@ -161,6 +161,7 @@ void TcpProxy::connectClientToGameServer(std::shared_ptr<tcp::socket> clientSock
 	auto session = std::make_shared<ttrace::protocol::codec::SessionState>();
 	session->rsaKeyType = m_rsaKeyType;
 	session->customRsaModulusHex = m_customRsaModulusHex;
+	session->rsaPrivateKeyPem = m_rsaPrivateKeyPem;
 
 	// Resolve o hostname do servidor
 	auto resolver = std::make_shared<tcp::resolver>(m_io);

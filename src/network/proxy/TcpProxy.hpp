@@ -31,6 +31,7 @@ public:
 	void setRsaKeyType(ttrace::utils::constants::RsaKeyType type) { m_rsaKeyType = type; }
 
 	void setCustomRsaModulusHex(const std::string& modulus) { m_customRsaModulusHex = modulus; }
+	void setRsaPrivateKeyPem(const std::string& pem) { m_rsaPrivateKeyPem = pem; }
 
 	/// Envia um pacote bruto (ja descriptografado) para o servidor ou cliente da sessao ativa.
 	/// direction: "server" para enviar ao servidor de jogo, "client" para enviar ao cliente Tibia.
@@ -66,6 +67,7 @@ private:
 	ttrace::recorder::SessionRecorder* m_recorder = nullptr;
 	ttrace::utils::constants::RsaKeyType m_rsaKeyType = ttrace::utils::constants::RsaKeyType::OpenTibiaServer;
 	std::string m_customRsaModulusHex;
+	std::string m_rsaPrivateKeyPem;
 
 	// Sessao ativa (para injecao de pacotes)
 	std::mutex m_activeSessionMutex;

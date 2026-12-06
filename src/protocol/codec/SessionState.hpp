@@ -63,6 +63,9 @@ struct SessionState {
 	// Modulo RSA customizado (usado quando rsaKeyType == Custom)
 	std::string customRsaModulusHex;
 
+	// Chave privada RSA em PEM (conteudo, nao o caminho) para servidores com chave propria. Vazio = primos do Canary
+	std::string rsaPrivateKeyPem;
+
 	void initCompression();
 	void endCompression();
 };

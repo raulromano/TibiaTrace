@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 // Forward declarations para evitar incluir openssl no header
@@ -37,6 +38,17 @@ public:
 	 */
 	bool initialize(const char* pHex, const char* qHex, const char* officialModulusHex,
 	                unsigned long publicExponent = 65537);
+
+	/**
+	 * Inicializa a partir de uma chave privada RSA em PEM (servidor com chave propria, como o key.pem do Canary).
+	 * A chave privada descriptografa o bloco do cliente. A re-encriptacao usa serverModulusHex quando informado,
+	 * senao a parte publica da propria chave (cliente e servidor com o mesmo par, o caso de um OT com chave propria).
+	 * @param pem Conteudo do arquivo PEM (nunca o caminho)
+	 * @param serverModulusHex Modulo publico do servidor destino em hex, ou nullptr/vazio para usar o da propria chave
+	 * @return true se sucesso (chave RSA de 1024 bits)
+	 */
+	bool initializeFromPrivateKeyPem(const std::string& pem, const char* serverModulusHex = nullptr,
+	                                 unsigned long publicExponent = 65537);
 
 	/**
 	 * Descriptografa bloco RSA do cliente

@@ -19,7 +19,7 @@ bool tryTranslateClientLoginRsa(
     std::vector<uint8_t>& payloadBufferWithBlockRsaEncrypted, size_t rsaBlockPositionStartInPayload,
     ttrace::crypto::XteaKey& xteaKeys, std::vector<uint8_t>& payloadBufferWithBlockRsa,
     ttrace::utils::constants::RsaKeyType rsaKeyType = ttrace::utils::constants::RsaKeyType::OpenTibiaServer,
-    const std::string& customRsaModulusHex = "") {
+    const std::string& customRsaModulusHex = "", const std::string& rsaPrivateKeyPem = "") {
 	// Determina qual modulo RSA usar para re-encriptacao
 	const char* rsaModulus = nullptr;
 	std::string customModulusCopy;
@@ -37,9 +37,18 @@ bool tryTranslateClientLoginRsa(
 	             rsaModulus);
 
 	// Inicializa contexto RSA com chaves OpenTibia e chave publica do servidor destino
+	// Servidor com chave propria (key.pem): a chave privada descriptografa e, sem modulo Custom, a parte publica dela
+	// re-encripta. Sem PEM, vale o par padrao do Canary como antes.
 	ttrace::crypto::RsaContext rsa;
-	if (!rsa.initialize(ttrace::utils::constants::CANARY_RSA_P, ttrace::utils::constants::CANARY_RSA_Q, rsaModulus,
-	                    ttrace::utils::constants::TIBIA_RSA_PUBLIC_KEY_EXPONENT)) {
+	const bool rsaReady =
+	    !rsaPrivateKeyPem.empty()
+	        ? rsa.initializeFromPrivateKeyPem(rsaPrivateKeyPem,
+	                                          rsaKeyType == ttrace::utils::constants::RsaKeyType::Custom ? rsaModulus
+	                                                                                                      : nullptr,
+	                                          ttrace::utils::constants::TIBIA_RSA_PUBLIC_KEY_EXPONENT)
+	        : rsa.initialize(ttrace::utils::constants::CANARY_RSA_P, ttrace::utils::constants::CANARY_RSA_Q, rsaModulus,
+	                         ttrace::utils::constants::TIBIA_RSA_PUBLIC_KEY_EXPONENT);
+	if (!rsaReady) {
 		spdlog::error("[{}] Failed to initialize RSA context", __FUNCTION__);
 		return false;
 	}
@@ -302,7 +311,8 @@ std::optional<std::vector<uint8_t>> parseClientFirstMessage(ttrace::protocol::co
 	// Extrai a chave XTEA e re-criptografa o bloco RSA com a chave publica selecionada
 	ttrace::crypto::XteaKey xteaKeys{};
 	if (!tryTranslateClientLoginRsa(payloadBufferWithBlockRsaEncrypted, rsaBlockPositionStartInPayload, xteaKeys,
-	                                payloadBufferWithBlockRsa, session.rsaKeyType, session.customRsaModulusHex)) {
+	                                payloadBufferWithBlockRsa, session.rsaKeyType, session.customRsaModulusHex,
+	                                session.rsaPrivateKeyPem)) {
 		spdlog::error("[{}] Failed to extract XTEA from RSA block", __FUNCTION__);
 		return std::nullopt;
 	}

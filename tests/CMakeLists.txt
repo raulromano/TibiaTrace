@@ -7,6 +7,7 @@ add_executable(TibiaTraceTests
   test_xtea.cpp
   test_compression.cpp
   test_rsa.cpp
+  test_rsa_pem.cpp
   test_network_message.cpp
   test_redact.cpp
   test_recorder.cpp

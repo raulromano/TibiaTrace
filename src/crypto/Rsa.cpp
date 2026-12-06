@@ -3,6 +3,7 @@
 #include <openssl/bn.h>
 #include <openssl/core_names.h>
 #include <openssl/param_build.h>
+#include <openssl/pem.h>
 
 using namespace ttrace::crypto;
 
@@ -379,6 +380,83 @@ bool RsaContext::initialize(const char* pHex, const char* qHex, const char* offi
 	BN_free(nOfficial);
 
 	spdlog::debug("Official CipSoft RSA public key loaded");
+
+	initialized_ = true;
+	return true;
+}
+
+namespace {
+
+// Chave publica RSA (n, e) a partir do modulo em hex. nullptr em erro.
+EVP_PKEY* buildRsaPublicKey(const char* modulusHex, unsigned long publicExponent) {
+	BIGNUM* n = nullptr;
+	BIGNUM* e = BN_new();
+	OSSL_PARAM_BLD* bld = nullptr;
+	OSSL_PARAM* params = nullptr;
+	EVP_PKEY_CTX* ctx = nullptr;
+	EVP_PKEY* key = nullptr;
+
+	if (e && BN_hex2bn(&n, modulusHex) && BN_set_word(e, publicExponent) && (bld = OSSL_PARAM_BLD_new()) &&
+	    OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_N, n) && OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_E, e) &&
+	    (params = OSSL_PARAM_BLD_to_param(bld)) && (ctx = EVP_PKEY_CTX_new_from_name(nullptr, "RSA", nullptr)) &&
+	    EVP_PKEY_fromdata_init(ctx) > 0) {
+		if (EVP_PKEY_fromdata(ctx, &key, EVP_PKEY_PUBLIC_KEY, params) <= 0) {
+			key = nullptr;
+		}
+	}
+
+	EVP_PKEY_CTX_free(ctx);
+	OSSL_PARAM_free(params);
+	OSSL_PARAM_BLD_free(bld);
+	BN_free(e);
+	BN_free(n);
+	return key;
+}
+
+}  // namespace
+
+bool RsaContext::initializeFromPrivateKeyPem(const std::string& pem, const char* serverModulusHex,
+                                             unsigned long publicExponent) {
+	if (privateKey_) {
+		EVP_PKEY_free(privateKey_);
+		privateKey_ = nullptr;
+	}
+	if (officialPublicKey_) {
+		EVP_PKEY_free(officialPublicKey_);
+		officialPublicKey_ = nullptr;
+	}
+	initialized_ = false;
+
+	BIO* bio = BIO_new_mem_buf(pem.data(), static_cast<int>(pem.size()));
+	if (!bio) {
+		spdlog::error("Failed to create BIO for the RSA private key");
+		return false;
+	}
+	privateKey_ = PEM_read_bio_PrivateKey(bio, nullptr, nullptr, nullptr);
+	BIO_free(bio);
+	// O conteudo da chave nunca vai para o log, so o motivo da falha.
+	if (!privateKey_) {
+		spdlog::error("RSA private key: PEM invalido ou protegido por senha");
+		return false;
+	}
+	if (EVP_PKEY_get_base_id(privateKey_) != EVP_PKEY_RSA || EVP_PKEY_get_bits(privateKey_) != 1024) {
+		spdlog::error("RSA private key: esperado RSA de 1024 bits, veio {} bits", EVP_PKEY_get_bits(privateKey_));
+		EVP_PKEY_free(privateKey_);
+		privateKey_ = nullptr;
+		return false;
+	}
+
+	if (serverModulusHex && *serverModulusHex) {
+		officialPublicKey_ = buildRsaPublicKey(serverModulusHex, publicExponent);
+	} else {
+		officialPublicKey_ = EVP_PKEY_dup(privateKey_);
+	}
+	if (!officialPublicKey_) {
+		spdlog::error("Failed to build the server RSA public key");
+		EVP_PKEY_free(privateKey_);
+		privateKey_ = nullptr;
+		return false;
+	}
 
 	initialized_ = true;
 	return true;

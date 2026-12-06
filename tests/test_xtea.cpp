@@ -92,3 +92,33 @@ TEST_CASE("XTEA aceita buffer vazio", "[xtea]") {
 	CHECK_NOTHROW(xteaEncrypt(data.data(), data.size(), key));
 	CHECK_NOTHROW(xteaDecrypt(data.data(), data.size(), key));
 }
+
+TEST_CASE("XTEA com delta customizado (servidor com XTEA proprio)", "[xtea]") {
+	struct ResetDelta {
+		~ResetDelta() { ttrace::crypto::setXteaDelta(ttrace::crypto::XTEA_DEFAULT_DELTA); }
+	} reset;
+
+	const XteaKey key = makeKey();
+	std::vector<uint8_t> plain(16);
+	for (size_t i = 0; i < plain.size(); ++i) {
+		plain[i] = static_cast<uint8_t>(i);
+	}
+
+	// Vetores calculados com uma implementacao independente (Python), mesma estrutura de 32 rounds
+	const std::vector<uint8_t> expectedDefault = {0x25, 0x60, 0x04, 0xE1, 0xF5, 0x5B, 0xC0, 0xC7,
+	                                              0xFF, 0x8E, 0x2B, 0x33, 0x26, 0x3A, 0x17, 0xF6};
+	const std::vector<uint8_t> expectedCustom = {0x88, 0x81, 0x0A, 0x31, 0x5D, 0x42, 0xF9, 0xDB,
+	                                             0xDC, 0x3F, 0x04, 0xD1, 0x46, 0xE8, 0xA5, 0x9D};
+
+	CHECK(ttrace::crypto::xteaDelta() == ttrace::crypto::XTEA_DEFAULT_DELTA);
+	std::vector<uint8_t> data = plain;
+	xteaEncrypt(data.data(), data.size(), key);
+	CHECK(data == expectedDefault);
+
+	ttrace::crypto::setXteaDelta(0xAFABC42Du);
+	data = plain;
+	xteaEncrypt(data.data(), data.size(), key);
+	CHECK(data == expectedCustom);
+	xteaDecrypt(data.data(), data.size(), key);
+	CHECK(data == plain);
+}
