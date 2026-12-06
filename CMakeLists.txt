@@ -18,6 +18,14 @@ if(MSVC)
   add_compile_options(/MP)
 endif()
 
+# macOS (Apple clang + libc++): partes do C++20/23 usadas no projeto, como
+# <syncstream>, ainda ficam atras da biblioteca experimental em algumas versoes
+# do Xcode. A flag nao muda nada onde o recurso ja e estavel.
+if(APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options(-fexperimental-library)
+  add_link_options(-fexperimental-library)
+endif()
+
 # Políticas modernas do CMake
 if(POLICY CMP0091)
   cmake_policy(SET CMP0091 NEW)  # MSVC_RUNTIME_LIBRARY

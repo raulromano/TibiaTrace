@@ -178,6 +178,27 @@ cmake --build --preset linux-release
 # Executável: build/linux-release/TibiaTrace
 ```
 
+#### macOS (Apple Silicon)
+```bash
+# 1. Dependências de sistema (Xcode Command Line Tools + Homebrew)
+xcode-select --install
+brew install cmake ninja pkg-config autoconf automake libtool
+
+# 2. vcpkg
+git clone https://github.com/microsoft/vcpkg.git ~/vcpkg
+~/vcpkg/bootstrap-vcpkg.sh
+export VCPKG_ROOT=~/vcpkg
+
+# 3. Compilar
+cmake --preset macos-release
+cmake --build --preset macos-release
+
+# Executável: build/macos-release/TibiaTrace
+# Dashboard: http://127.0.0.1:8090 no navegador (WebView2 só existe no Windows)
+```
+
+O build de macOS roda no CI (`macos-15`, triplet `arm64-osx`) com o mesmo caminho do Linux.
+
 ### Presets Disponíveis
 
 | Preset | Plataforma | Config |
@@ -193,6 +214,8 @@ cmake --build --preset linux-release
 | `windows-debug` | Windows (Ninja) | Debug |
 | `linux-release` | Linux (Ninja) | Release |
 | `linux-debug` | Linux (Ninja) | Debug |
+| `macos-release` | macOS arm64 (Ninja) | Release |
+| `macos-debug` | macOS arm64 (Ninja) | Debug |
 
 ### Testes
 
@@ -200,6 +223,7 @@ Os testes unitários usam Catch2 e são compilados junto com o projeto. Depois d
 
 ```bash
 ctest --preset linux-release      # Linux
+ctest --preset macos-release      # macOS
 ctest --preset x64-release        # Windows
 ```
 

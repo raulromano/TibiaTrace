@@ -13,6 +13,7 @@
 #include <sstream>
 
 #include "protocol/UnknownOpcodeStats.hpp"
+#include "utils/ExecutablePath.hpp"
 
 namespace ttrace::web {
 
@@ -55,13 +56,8 @@ WebServer::WebServer(asio::io_context& io, uint16_t port, const std::string& web
 	// Isso garante que frontend/ seja encontrado independente do diretorio de trabalho.
 	std::filesystem::path webRootPath(m_webRoot);
 	if (webRootPath.is_relative()) {
-#ifdef _WIN32
-		wchar_t exePath[MAX_PATH] = {};
-		GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-		std::filesystem::path exeDir = std::filesystem::path(exePath).parent_path();
-#else
-		std::filesystem::path exeDir = std::filesystem::canonical("/proc/self/exe").parent_path();
-#endif
+		// Windows, Linux (/proc/self/exe) e macOS (_NSGetExecutablePath)
+		const std::filesystem::path exeDir = ttrace::utils::executableDirectory();
 		std::filesystem::path resolved = exeDir / webRootPath;
 		if (std::filesystem::exists(resolved)) {
 			m_webRoot = resolved.string();

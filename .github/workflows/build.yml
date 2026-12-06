@@ -65,6 +65,11 @@ jobs:
             preset: x64-release
             out: out/build/x64-release
             exe: .exe
+          - name: macOS (Apple clang, Release)
+            os: macos-15
+            preset: macos-release
+            out: build/macos-release
+            exe: ''
 
     steps:
       - name: Checkout
@@ -76,11 +81,21 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build pkg-config autoconf automake libtool linux-libc-dev
 
-      # Usa o vcpkg que já vem instalado no runner e guarda os pacotes
-      # compilados em uma pasta que é salva/restaurada pelo cache abaixo.
+      - name: Dependências de sistema (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja pkg-config autoconf automake libtool
+
+      # Usa o vcpkg que já vem instalado no runner (no macOS, clona se a imagem
+      # não trouxer) e guarda os pacotes compilados em uma pasta que é
+      # salva/restaurada pelo cache abaixo.
       - name: Configurar vcpkg
         shell: bash
         run: |
+          if [ -z "$VCPKG_INSTALLATION_ROOT" ] || [ ! -d "$VCPKG_INSTALLATION_ROOT" ]; then
+            git clone https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+            "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+            VCPKG_INSTALLATION_ROOT="$RUNNER_TEMP/vcpkg"
+          fi
           echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
           echo "VCPKG_DEFAULT_BINARY_CACHE=$RUNNER_TEMP/vcpkg-cache" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/vcpkg-cache"
@@ -93,8 +108,8 @@ jobs:
           restore-keys: |
             vcpkg-${{ matrix.os }}-${{ matrix.preset }}-
 
-      - name: Configurar, compilar e testar (Linux)
-        if: runner.os == 'Linux'
+      - name: Configurar, compilar e testar (Linux/macOS)
+        if: runner.os != 'Windows'
         run: |
           cmake --preset ${{ matrix.preset }}
           cmake --build --preset ${{ matrix.preset }}
@@ -129,7 +144,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # Só roda em tags vX.Y.Z: junta os pacotes das duas plataformas e publica a release
+  # Só roda em tags vX.Y.Z: junta os pacotes das plataformas e publica a release
   release:
     name: Publicar release
     if: startsWith(github.ref, 'refs/tags/v')
@@ -149,9 +164,11 @@ jobs:
           tag="$GITHUB_REF_NAME"
           mv TibiaTrace-Linux "TibiaTrace-$tag-linux-x64"
           mv TibiaTrace-Windows "TibiaTrace-$tag-windows-x64"
+          mv TibiaTrace-macOS "TibiaTrace-$tag-macos-arm64"
           # O artefato não preserva a permissão de execução
-          chmod +x "TibiaTrace-$tag-linux-x64/TibiaTrace"
+          chmod +x "TibiaTrace-$tag-linux-x64/TibiaTrace" "TibiaTrace-$tag-macos-arm64/TibiaTrace"
           tar -czf "TibiaTrace-$tag-linux-x64.tar.gz" "TibiaTrace-$tag-linux-x64"
+          tar -czf "TibiaTrace-$tag-macos-arm64.tar.gz" "TibiaTrace-$tag-macos-arm64"
           zip -qr "TibiaTrace-$tag-windows-x64.zip" "TibiaTrace-$tag-windows-x64"
           sha256sum TibiaTrace-*.tar.gz TibiaTrace-*.zip > SHA256SUMS.txt
           ls -la
