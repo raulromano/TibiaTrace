@@ -2291,6 +2291,10 @@ message Quest {
 #endif
 		auto shutdownFn = [&]() {
 			spdlog::info("Encerrando ...");
+			// Garante que os ultimos quadros da gravacao .oxr chegaram ao disco
+			if (g_sniffer && g_sniffer->recorder) {
+				g_sniffer->recorder->flush();
+			}
 			ttrace::web::g_packetNotifier = nullptr;
 			webServer.stop();
 			ioWorkGuard.reset();

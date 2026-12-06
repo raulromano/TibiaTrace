@@ -5,6 +5,8 @@
 #include <filesystem>
 #include <spdlog/spdlog.h>
 
+#include "utils/Constants.hpp"
+
 namespace fs = std::filesystem;
 
 namespace ttrace::recorder {
@@ -46,11 +48,56 @@ std::string sanitizeFilename(const std::string& input) {
 SessionRecorder::SessionRecorder(const std::string& outDir, const std::string& clientVersion,
                                  const std::string& loginUrl, int gameProxyPort) {
 	m_ok = openNewFile(outDir, clientVersion, loginUrl, gameProxyPort);
+	if (m_ok) {
+		m_flusher = std::thread([this] { flusherLoop(); });
+	}
 }
 
 SessionRecorder::~SessionRecorder() {
-	if (m_out.is_open())
+	// Para a thread de flush antes de fechar o arquivo
+	{
+		std::lock_guard lock(m_mutex);
+		m_stopFlusher = true;
+	}
+	m_flushCv.notify_all();
+	if (m_flusher.joinable()) {
+		m_flusher.join();
+	}
+
+	std::lock_guard lock(m_mutex);
+	if (m_out.is_open()) {
+		flushLocked();
 		m_out.close();
+	}
+}
+
+void SessionRecorder::flusherLoop() {
+	const auto interval = std::chrono::milliseconds(ttrace::utils::constants::RECORDER_FLUSH_INTERVAL_MS);
+	std::unique_lock lock(m_mutex);
+	while (!m_stopFlusher) {
+		// Acorda a cada intervalo (ou quando pedirem parada) e descarrega o que estiver pendente
+		m_flushCv.wait_for(lock, interval, [this] { return m_stopFlusher; });
+		if (m_unflushedFrames > 0) {
+			flushLocked();
+		}
+	}
+}
+
+void SessionRecorder::flushLocked() {
+	if (m_out.is_open()) {
+		m_out.flush();
+	}
+	m_unflushedFrames = 0;
+}
+
+void SessionRecorder::flush() {
+	std::lock_guard lock(m_mutex);
+	flushLocked();
+}
+
+std::string SessionRecorder::filePath() const {
+	std::lock_guard lock(m_mutex);
+	return m_filePath;
 }
 
 bool SessionRecorder::openNewFile(const std::string& outDir, const std::string& clientVersion,
@@ -72,6 +119,7 @@ bool SessionRecorder::openNewFile(const std::string& outDir, const std::string& 
 
 	spdlog::info("[SessionRecorder] Arquivo criado com sucesso. Escrevendo header...");
 	writeHeader(clientVersion, loginUrl, gameProxyPort);
+	m_out.flush();  // Header vai para o disco na hora: o arquivo ja nasce valido
 	spdlog::info("[SessionRecorder] Header escrito. Pronto para gravar frames.");
 	return true;
 }
@@ -107,6 +155,7 @@ void SessionRecorder::writeHeader(const std::string& clientVersion, const std::s
 }
 
 void SessionRecorder::writeFrame(Dir direction, const uint8_t* data, size_t len) {
+	std::lock_guard lock(m_mutex);
 	if (!m_out) {
 		spdlog::error("[SessionRecorder] Tentativa de gravar frame mas arquivo não está aberto!");
 		return;
@@ -129,8 +178,14 @@ void SessionRecorder::writeFrame(Dir direction, const uint8_t* data, size_t len)
 	if (len)
 		m_out.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(len));
 
-	// Força a gravação no disco para garantir que os dados sejam persistidos
-	m_out.flush();
+	// Flush em lote: a cada N quadros aqui, e a thread de fundo cobre o limite de tempo
+	if (++m_unflushedFrames >= ttrace::utils::constants::RECORDER_FLUSH_EVERY_FRAMES) {
+		flushLocked();
+	}
+
+	if (!spdlog::should_log(spdlog::level::debug)) {
+		return;
+	}
 
 	// Log detalhado para debug
 	const char* dirStr = (direction == Dir::ClientToServer) ? "CLIENT->SERVER" : "SERVER->CLIENT";
@@ -149,6 +204,7 @@ void SessionRecorder::writeFrame(Dir direction, const uint8_t* data, size_t len)
 }
 
 void SessionRecorder::renameFile(const std::string& characterName, const std::string& worldName) {
+	std::lock_guard lock(m_mutex);
 	if (m_filePath.empty()) {
 		spdlog::warn("[SessionRecorder] renameFile chamado mas m_filePath esta vazio.");
 		return;
@@ -176,6 +232,7 @@ void SessionRecorder::renameFile(const std::string& characterName, const std::st
 	}
 
 	// Fecha o arquivo atual, renomeia, e reabre
+	flushLocked();
 	m_out.close();
 
 	std::error_code ec;

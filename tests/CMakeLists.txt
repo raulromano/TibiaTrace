@@ -9,10 +9,12 @@ add_executable(TibiaTraceTests
   test_rsa.cpp
   test_network_message.cpp
   test_redact.cpp
+  test_recorder.cpp
   ${CMAKE_SOURCE_DIR}/src/crypto/Xtea.cpp
   ${CMAKE_SOURCE_DIR}/src/crypto/Compression.cpp
   ${CMAKE_SOURCE_DIR}/src/crypto/Rsa.cpp
   ${CMAKE_SOURCE_DIR}/src/protocol/parsers/NetworkMessage.cpp
+  ${CMAKE_SOURCE_DIR}/src/recorder/Recorder.cpp
 )
 
 target_include_directories(TibiaTraceTests

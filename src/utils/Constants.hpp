@@ -93,6 +93,17 @@ inline const char* getRsaModulusForKeyType(RsaKeyType type) {
 constexpr size_t RSA_BLOCK_SIZE = 128;
 
 // ============================================================================
+// Gravacao .oxr
+// ============================================================================
+
+// Politica de flush do gravador: o buffer vai para o sistema operacional a cada
+// RECORDER_FLUSH_EVERY_FRAMES quadros ou, no maximo, a cada RECORDER_FLUSH_INTERVAL_MS
+// (uma thread de fundo garante o flush mesmo quando o trafego para). Um crash perde
+// no maximo a ultima fracao de segundo da sessao.
+constexpr uint32_t RECORDER_FLUSH_EVERY_FRAMES = 64;
+constexpr uint32_t RECORDER_FLUSH_INTERVAL_MS = 250;
+
+// ============================================================================
 // Constantes de Itens do Protocolo Tibia
 // ============================================================================
 
