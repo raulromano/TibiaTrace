@@ -12,6 +12,8 @@
 #include <spdlog/spdlog.h>
 #include <sstream>
 
+#include "protocol/UnknownOpcodeStats.hpp"
+
 namespace ttrace::web {
 
 // Servidores Tibia OT em portugues frequentemente enviam strings em Latin-1 ao
@@ -806,6 +808,9 @@ std::string WebServer::buildStatusJson() {
 	j["serverPackets"] = m_status.serverPackets;
 	j["bytesTransferred"] = m_status.bytesTransferred;
 	j["startTime"] = m_status.startTime;
+
+	// Opcodes que os parsers nao reconheceram, por direcao e por numero de opcode
+	j["unknownOpcodes"] = ttrace::protocol::UnknownOpcodeStats::instance().toJson();
 
 	// Adiciona contagem de clientes SSE
 	{

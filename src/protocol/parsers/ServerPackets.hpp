@@ -16,6 +16,7 @@
 #include "crypto/Xtea.hpp"
 #include "extractor/assets/AssetDataProvider.hpp"
 #include "protocol/OTClientFeatureManager.hpp"
+#include "protocol/UnknownOpcodeStats.hpp"
 #include "protocol/enums/OTClientFeatures.hpp"
 #include "protocol/enums/ProtocolDefinitions.hpp"
 #include "protocol/enums/ServerOpcodeConfig.hpp"
@@ -11235,25 +11236,30 @@ uint32_t readServerPacket(uint16_t protocolVersion, std::span<const uint8_t> pay
 		serverSendStoreCompletePurchase(msg, printLog);
 		break;
 
-	default:
+	default: {
+		// Opcode desconhecido: nao da para saber onde ele termina, entao o restante da
+		// mensagem (opcode incluso) vira uma entrada "unknown" em hex, sem adivinhar tamanho.
+		const size_t remainingBytes = payload.size();
+		ttrace::protocol::UnknownOpcodeStats::instance().record(ttrace::protocol::PacketDirection::Server, opcode,
+		                                                        remainingBytes);
+
 		if constexpr (ttrace::utils::constants::PACKET_LOGGING_ENABLED) {
 			YellowLog log;
-			log.out << std::format("[SERVER] Unknown opcode: 0x{:02X} ({}) payload {} bytes", opcode,
-			                       static_cast<uint8_t>(opcode), payload.size());
-
-			ttrace::utils::common::analyzePacketBytes(
-			    "warn",
-			    std::format("[SERVER][{}] PARSE ERROR (failed at pos {})", msg.getOpcodeName(), msg.getBufferPosition())
-			        .c_str(),
-			    msg.getFullMessageData(), msg.getFullMessageLength(),
-			    msg.getCurrentPacketOffset(),  // Posicao de inicio do pacote na mensagem completa
-			    msg.getBufferPosition()        // Posicao do erro
-			);
+			log.out << std::format("[SERVER] Unknown opcode: 0x{:02X} ({}) - {} bytes restantes da mensagem exibidos "
+			                       "em hex, sem interpretacao",
+			                       opcode, static_cast<unsigned>(opcode), remainingBytes);
 		}
 
-		// Parar processamento dos pacotes restantes nesta mensagem apos o log
-		std::string summary = ttrace::web::stopCapture();
-		throw std::runtime_error(std::format("Unknown opcode: 0x{:02X}", opcode));
+		ttrace::web::stopCapture();
+		if (ttrace::web::g_packetNotifier) {
+			ttrace::web::g_packetNotifier(
+			    "server", opcode, ttrace::protocol::unknownOpcodeName(opcode), remainingBytes, payload.data(), payload.size(),
+			    std::format("[SERVER] Unknown\nOpcode desconhecido 0x{:02X} ({})\n{} bytes restantes da mensagem, sem "
+			                "interpretacao",
+			                opcode, static_cast<unsigned>(opcode), remainingBytes));
+		}
+		return static_cast<uint32_t>(remainingBytes);
+	}
 	}
 
 	// Parar captura e notificar dashboard web (apenas para opcodes com log habilitado em ServerOpcodeConfig)

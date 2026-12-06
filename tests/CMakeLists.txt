@@ -11,11 +11,19 @@ add_executable(TibiaTraceTests
   test_redact.cpp
   test_recorder.cpp
   test_packet_framing.cpp
+  test_parser_resync.cpp
   ${CMAKE_SOURCE_DIR}/src/crypto/Xtea.cpp
   ${CMAKE_SOURCE_DIR}/src/crypto/Compression.cpp
   ${CMAKE_SOURCE_DIR}/src/crypto/Rsa.cpp
   ${CMAKE_SOURCE_DIR}/src/protocol/parsers/NetworkMessage.cpp
   ${CMAKE_SOURCE_DIR}/src/recorder/Recorder.cpp
+  # Parsers completos (teste de opcode desconhecido / ressincronizacao)
+  ${CMAKE_SOURCE_DIR}/src/protocol/codec/SessionState.cpp
+  ${CMAKE_SOURCE_DIR}/src/protocol/parsers/ServerPacketParser.cpp
+  ${CMAKE_SOURCE_DIR}/src/protocol/parsers/ClientPacketParser.cpp
+  ${CMAKE_SOURCE_DIR}/src/protocol/items/ItemDatabase.cpp
+  ${CMAKE_SOURCE_DIR}/src/protocol/items/AppearancesLoader.cpp
+  ${CMAKE_SOURCE_DIR}/src/extractor/assets/AssetDataProvider.cpp
 )
 
 target_include_directories(TibiaTraceTests
@@ -38,6 +46,15 @@ target_link_libraries(TibiaTraceTests
     ZLIB::ZLIB
     nlohmann_json::nlohmann_json
     Threads::Threads
+    tibiatrace_proto
+    absl::log_internal_message
+    absl::log_internal_check_op
+    absl::strings
+    absl::str_format
+    absl::str_format_internal
+    absl::base
+    absl::synchronization
+    absl::time
 )
 
 if(WIN32)

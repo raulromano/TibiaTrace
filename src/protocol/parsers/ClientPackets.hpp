@@ -15,6 +15,7 @@
 #include "crypto/Xtea.hpp"
 #include "extractor/assets/AssetDataProvider.hpp"
 #include "protocol/OTClientFeatureManager.hpp"
+#include "protocol/UnknownOpcodeStats.hpp"
 #include "protocol/enums/ClientOpcodeConfig.hpp"
 #include "protocol/enums/ClientOpcodes.hpp"
 #include "protocol/enums/OTClientFeatures.hpp"
@@ -5159,25 +5160,26 @@ void readClientPacket(uint16_t protocolVersion, std::span<const uint8_t> payload
 		break;
 
 	default: {
+		// Opcode desconhecido: o pacote inteiro (opcode incluso) vira uma entrada "unknown"
+		// em hex para o dashboard, sem adivinhar o formato.
+		const size_t remainingBytes = payload.size();
+		ttrace::protocol::UnknownOpcodeStats::instance().record(ttrace::protocol::PacketDirection::Client, opcode,
+		                                                        remainingBytes);
+
 		if constexpr (ttrace::utils::constants::PACKET_LOGGING_ENABLED) {
 			YellowLog log;
-			log.out << std::format("[CLIENT] Unknown opcode: 0x{:02X} ({}) payload {} bytes", opcode,
-			                       static_cast<uint8_t>(opcode), payload.size());
-
-			printRemaning = false;
-
-			ttrace::utils::common::analyzePacketBytes(
-			    "warn",
-			    std::format("[CLIENT][{}] PARSE ERROR (failed at pos {})", msg.getOpcodeName(), msg.getBufferPosition())
-			        .c_str(),
-			    msg.getBufferData(), msg.getLength(),
-			    msg.getCurrentPacketOffset(),  // Posicao de inicio do pacote na mensagem completa
-			    msg.getBufferPosition()        // Posicao do erro
-			);
+			log.out << std::format("[CLIENT] Unknown opcode: 0x{:02X} ({}) - {} bytes exibidos em hex, sem interpretacao",
+			                       opcode, static_cast<unsigned>(opcode), remainingBytes);
 		}
-		// Para o processamento dos pacotes restantes nesta mensagem apos logar
-		std::string summary = ttrace::web::stopCapture();
-		throw std::runtime_error(std::format("Unknown opcode: 0x{:02X}", opcode));
+
+		ttrace::web::stopCapture();
+		if (ttrace::web::g_packetNotifier) {
+			ttrace::web::g_packetNotifier(
+			    "client", opcode, ttrace::protocol::unknownOpcodeName(opcode), remainingBytes, payload.data(), payload.size(),
+			    std::format("[CLIENT] Unknown\nOpcode desconhecido 0x{:02X} ({})\n{} bytes, sem interpretacao", opcode,
+			                static_cast<unsigned>(opcode), remainingBytes));
+		}
+		return;
 	}
 	}
 

@@ -109,6 +109,17 @@ if (MSVC)
   )
 endif()
 
+# Codigo gerado pelo protoc numa biblioteca propria, compartilhada pelo executavel
+# e pelos testes (os testes dos parsers precisam dos tipos de appearances/staticdata).
+add_library(tibiatrace_proto STATIC ${PROTO_SRCS} ${PROTO_HDRS})
+target_include_directories(tibiatrace_proto SYSTEM PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(tibiatrace_proto PUBLIC protobuf::libprotobuf)
+if(MSVC)
+  set_property(TARGET tibiatrace_proto
+    PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  target_compile_options(tibiatrace_proto PRIVATE /utf-8 /bigobj)
+endif()
+
 add_executable(${PROJECT_NAME}
   src/pch.cpp
   src/pch.hpp
@@ -143,8 +154,6 @@ add_executable(${PROJECT_NAME}
   src/web/WebServer.cpp
   src/web/WatchPlayer.cpp
   src/web/WebViewWindow.cpp
-  ${PROTO_SRCS}
-  ${PROTO_HDRS}
 )
 
 if(WIN32)
@@ -249,6 +258,7 @@ target_link_libraries(${PROJECT_NAME}
     absl::synchronization
     absl::time
     protobuf::libprotobuf
+    tibiatrace_proto
 )
 
 if(WIN32)
