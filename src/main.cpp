@@ -1,3 +1,5 @@
+#include "crypto/Rsa.hpp"
+#include "crypto/Xtea.hpp"
 #include "extractor/Extractor.hpp"
 #include "extractor/assets/AssetDataProvider.hpp"
 #include "extractor/proto/ProtoExtractor.hpp"
@@ -1588,7 +1590,51 @@ std::unique_ptr<SnifferState> g_sniffer;
 /// Retorna string vazia em caso de sucesso, ou mensagem de erro em caso de falha.
 std::string startSnifferFromGUI(asio::io_context& io, ttrace::web::WebServer& webServer, const std::string& loginUrl,
                                 const std::string& tibiaDir, int rsaKeyType = 0,
-                                const std::string& rsaCustomModulus = "") {
+                                const std::string& rsaCustomModulus = "", std::string rsaPrivateKeyPath = "",
+                                std::string xteaDeltaHex = "") {
+	// 00) Delta do XTEA: padrao do Tibia, ou o de um servidor com XTEA proprio (painel ou TIBIATRACE_XTEA_DELTA)
+	if (xteaDeltaHex.empty()) {
+		if (const char* envDelta = std::getenv("TIBIATRACE_XTEA_DELTA")) {
+			xteaDeltaHex = envDelta;
+		}
+	}
+	uint32_t xteaDeltaValue = ttrace::crypto::XTEA_DEFAULT_DELTA;
+	if (!xteaDeltaHex.empty()) {
+		try {
+			size_t parsed = 0;
+			const unsigned long value = std::stoul(xteaDeltaHex, &parsed, 16);
+			if (parsed != xteaDeltaHex.size() || value == 0 || value > 0xFFFFFFFFul) {
+				return "Delta XTEA invalido (esperado hex de 32 bits, ex.: 9E3779B9): " + xteaDeltaHex;
+			}
+			xteaDeltaValue = static_cast<uint32_t>(value);
+		} catch (const std::exception&) {
+			return "Delta XTEA invalido (esperado hex de 32 bits, ex.: 9E3779B9): " + xteaDeltaHex;
+		}
+	}
+	ttrace::crypto::setXteaDelta(xteaDeltaValue);
+	spdlog::info("XTEA delta: 0x{:08X}{}", xteaDeltaValue,
+	             xteaDeltaValue == ttrace::crypto::XTEA_DEFAULT_DELTA ? " (padrao)" : " (customizado)");
+
+	// 0) Chave privada RSA propria (servidor com key.pem custom). Vem do painel ou da variavel
+	// TIBIATRACE_RSA_PRIVATE_KEY; o arquivo e lido aqui e o conteudo nunca vai para o log.
+	std::string rsaPrivateKeyPem;
+	if (rsaPrivateKeyPath.empty()) {
+		if (const char* envPath = std::getenv("TIBIATRACE_RSA_PRIVATE_KEY")) {
+			rsaPrivateKeyPath = envPath;
+		}
+	}
+	if (!rsaPrivateKeyPath.empty()) {
+		std::ifstream keyFile(rsaPrivateKeyPath, std::ios::binary);
+		if (!keyFile) {
+			return "Nao foi possivel ler a chave privada RSA em: " + rsaPrivateKeyPath;
+		}
+		rsaPrivateKeyPem.assign(std::istreambuf_iterator<char>(keyFile), std::istreambuf_iterator<char>());
+		ttrace::crypto::RsaContext probe;
+		if (!probe.initializeFromPrivateKeyPem(rsaPrivateKeyPem)) {
+			return "Chave privada RSA invalida (esperado PEM RSA de 1024 bits sem senha): " + rsaPrivateKeyPath;
+		}
+	}
+
 	// 1) Validar diretorio
 	{
 		std::error_code fsError;
@@ -1656,6 +1702,10 @@ std::string startSnifferFromGUI(asio::io_context& io, ttrace::web::WebServer& we
 	g_sniffer->gameProxy->setRsaKeyType(rsaType);
 	if (!rsaCustomModulus.empty()) {
 		g_sniffer->gameProxy->setCustomRsaModulusHex(rsaCustomModulus);
+	}
+	if (!rsaPrivateKeyPem.empty()) {
+		g_sniffer->gameProxy->setRsaPrivateKeyPem(rsaPrivateKeyPem);
+		spdlog::info("RSA: usando chave privada propria de {}", rsaPrivateKeyPath);
 	}
 	spdlog::info("RSA key type configured: {}", rsaKeyType == 0   ? "OpenTibiaServer"
 	                                            : rsaKeyType == 1 ? "CipSoft"
@@ -1842,7 +1892,14 @@ int main() {
 		asio::io_context io;
 		auto ioWorkGuard = asio::make_work_guard(io.get_executor());
 
-		constexpr uint16_t WEB_DASHBOARD_PORT = 8090;
+		// Porta do painel: 8090, ou TIBIATRACE_WEB_PORT quando a 8090 ja esta em uso por outro programa.
+		uint16_t WEB_DASHBOARD_PORT = 8090;
+		if (const char* envPort = std::getenv("TIBIATRACE_WEB_PORT")) {
+			const int port = std::atoi(envPort);
+			if (port > 0 && port < 65536) {
+				WEB_DASHBOARD_PORT = static_cast<uint16_t>(port);
+			}
+		}
 		ttrace::web::WebServer webServer(io, WEB_DASHBOARD_PORT, "frontend");
 
 		// 2.1) Adicionar sink de log do sistema via SSE para que o frontend veja mensagens do spdlog
@@ -1857,11 +1914,13 @@ int main() {
 		// 3) Configurar o callback de inicio (chamado quando o usuario envia config pela GUI)
 		webServer.setStartCallback([&io, &webServer](const std::string& loginUrl, const std::string& tibiaDir,
 		                                             int rsaKeyType, const std::string& rsaCustomModulus,
-		                                             const std::string& serverType) -> std::string {
+		                                             const std::string& serverType, const std::string& rsaPrivateKeyPath,
+		                                             const std::string& xteaDelta) -> std::string {
 			// Configura o tipo de servidor OT antes de iniciar
 			ttrace::utils::constants::OPENTIBIASERVER_TYPE = serverType;
 			spdlog::info("Server type set to: {}", serverType);
-			return startSnifferFromGUI(io, webServer, loginUrl, tibiaDir, rsaKeyType, rsaCustomModulus);
+			return startSnifferFromGUI(io, webServer, loginUrl, tibiaDir, rsaKeyType, rsaCustomModulus, rsaPrivateKeyPath,
+			                           xteaDelta);
 		});
 
 		// 3.1) Registrar callbacks das ferramentas

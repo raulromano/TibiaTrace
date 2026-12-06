@@ -30,10 +30,19 @@ inline std::string safeDump(const nlohmann::json& j) {
 // Construcao
 // ============================================================================
 
+// No Windows, SO_REUSEADDR deixa outro processo escutar na MESMA porta (ex.: o wslrelay do WSL em 8090) e as
+// requisicoes caem no processo errado sem erro nenhum. La o bind fica exclusivo e falha alto se a porta estiver ocupada.
+#ifdef _WIN32
+constexpr bool kWebReuseAddress = false;
+#else
+constexpr bool kWebReuseAddress = true;
+#endif
+
 WebServer::WebServer(asio::io_context& io, uint16_t port, const std::string& webRoot)
-    : m_io(io), m_acceptor(io, asio::ip::tcp::endpoint(asio::ip::address_v4::loopback(), port)), m_port(port),
+    : m_io(io),
+      m_acceptor(io, asio::ip::tcp::endpoint(asio::ip::address_v4::loopback(), port), kWebReuseAddress),
+      m_port(port),
       m_webRoot(webRoot) {
-	m_acceptor.set_option(asio::ip::tcp::acceptor::reuse_address(true));
 	m_status.setupRequired = true;
 
 	// Configurar callback de status do WatchPlayer para broadcast via SSE
@@ -284,6 +293,8 @@ void WebServer::routeRequest(std::shared_ptr<asio::ip::tcp::socket> socket, cons
 				int rsaKeyType = json.value("rsaKeyType", 0);
 				std::string rsaCustomModulus = json.value("rsaCustomModulus", "");
 				std::string serverType = json.value("serverType", "TFS");
+				std::string rsaPrivateKeyPath = json.value("rsaPrivateKeyPath", "");
+				std::string xteaDelta = json.value("xteaDelta", "");
 
 				if (loginUrl.empty() || tibiaDir.empty()) {
 					nlohmann::json resp;
@@ -298,7 +309,8 @@ void WebServer::routeRequest(std::shared_ptr<asio::ip::tcp::socket> socket, cons
 				{
 					std::lock_guard<std::mutex> lock(m_startCallbackMutex);
 					if (m_startCallback) {
-						error = m_startCallback(loginUrl, tibiaDir, rsaKeyType, rsaCustomModulus, serverType);
+						error = m_startCallback(loginUrl, tibiaDir, rsaKeyType, rsaCustomModulus, serverType, rsaPrivateKeyPath,
+						                        xteaDelta);
 					} else {
 						error = "Start callback not configured";
 					}

@@ -1670,6 +1670,18 @@
                         rows="4" style="resize:vertical;font-size:11px"></textarea>
             </div>
 
+            <div class="setup-field">
+              <label class="setup-label">RSA Private Key (PEM, opcional)</label>
+              <div class="setup-hint">Caminho do key.pem do seu servidor, para OT com chave RSA propria. Vazio = chave padrao do Canary</div>
+              <input class="setup-input" id="setupRsaPrivateKeyPath" type="text" placeholder="Ex: C:\server\key.pem">
+            </div>
+
+            <div class="setup-field">
+              <label class="setup-label">XTEA Delta (hex, opcional)</label>
+              <div class="setup-hint">Para servidor com XTEA customizado. Vazio = padrao do Tibia (9E3779B9)</div>
+              <input class="setup-input" id="setupXteaDelta" type="text" placeholder="9E3779B9">
+            </div>
+
             <button class="setup-btn" id="setupStartBtn">Start Sniffer</button>
             <div class="setup-error" id="setupError"></div>
             <div class="setup-version">TibiaTrace v1.0.8</div>
@@ -2190,6 +2202,8 @@
         setupRsaKeyType: $('#setupRsaKeyType'),
         setupCustomRsaField: $('#setupCustomRsaField'),
         setupCustomRsaModulus: $('#setupCustomRsaModulus'),
+        setupRsaPrivateKeyPath: $('#setupRsaPrivateKeyPath'),
+        setupXteaDelta: $('#setupXteaDelta'),
         setupStartBtn: $('#setupStartBtn'),
         setupError: $('#setupError'),
         // Dashboard / Sniffer
@@ -3345,7 +3359,7 @@
           const response = await fetch('/api/start', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ loginUrl, tibiaDir, rsaKeyType, rsaCustomModulus, serverType }),
+            body: JSON.stringify({ loginUrl, tibiaDir, rsaKeyType, rsaCustomModulus, serverType, rsaPrivateKeyPath: dom.setupRsaPrivateKeyPath ? dom.setupRsaPrivateKeyPath.value.trim() : '', xteaDelta: dom.setupXteaDelta ? dom.setupXteaDelta.value.trim().replace(/^0x/i, '') : '' }),
           });
 
           const result = await response.json();

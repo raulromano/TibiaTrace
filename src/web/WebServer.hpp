@@ -111,10 +111,11 @@ public:
 	WebServer(asio::io_context& io, uint16_t port = 8080, const std::string& webRoot = "frontend");
 
 	/// Tipo de callback para iniciar o sniffer pela GUI.
-	/// Recebe loginUrl, tibiaDir, rsaKeyType, rsaCustomModulus e serverType, retorna string vazia em caso de sucesso ou mensagem de erro.
-	using StartCallback =
-	    std::function<std::string(const std::string& loginUrl, const std::string& tibiaDir, int rsaKeyType,
-	                              const std::string& rsaCustomModulus, const std::string& serverType)>;
+	/// Recebe loginUrl, tibiaDir, rsaKeyType, rsaCustomModulus, serverType, rsaPrivateKeyPath (caminho de um PEM, pode
+	/// ser vazio) e xteaDelta (hex, vazio = padrao), retorna string vazia em caso de sucesso ou mensagem de erro.
+	using StartCallback = std::function<std::string(
+	    const std::string& loginUrl, const std::string& tibiaDir, int rsaKeyType, const std::string& rsaCustomModulus,
+	    const std::string& serverType, const std::string& rsaPrivateKeyPath, const std::string& xteaDelta)>;
 
 	/// Tipo de callback para execucao de ferramentas.
 	/// Recebe um objeto JSON de configuracao, retorna string vazia em caso de sucesso ou mensagem de erro.
