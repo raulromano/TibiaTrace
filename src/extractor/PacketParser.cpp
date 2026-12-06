@@ -3,6 +3,7 @@
 #include <string_view>
 
 #include "extractor/Extractor.hpp"
+#include "protocol/OtcrExtras.hpp"
 #include "protocol/enums/ProtocolDefinitions.hpp"
 #include "protocol/enums/ServerOpcodes.hpp"
 #include "protocol/items/ItemDatabase.hpp"
@@ -186,18 +187,22 @@ ObjectInstance Extractor::extractGetItem(uint16_t itemId, NetworkMessage& msg) {
 
 	const auto& item = db.getItemDatabase(itemId);
 
-	// Ler dados do item de acordo com suas propriedades
-	// IMPORTANTE: A ordem importa! Algumas propriedades sao mutuamente exclusivas
+	// Ler dados do item de acordo com suas propriedades, na ordem do Canary AddItem.
+	// As flags NAO sao mutuamente exclusivas (ex.: container com tier), cada uma consome seus bytes.
 
 	if (item.stackable) {
 		// Items empilhaveis (como moedas, runas, etc): +1 byte (quantidade)
 		obj.data = msg.getU8();
 
-	} else if (item.isFluidContainer || item.isSplash) {
+	}
+
+	if (item.isFluidContainer || item.isSplash) {
 		// Fluids e splashes: +1 byte (tipo do fluido)
 		obj.data = msg.getU8();
 
-	} else if (item.isContainer) {
+	}
+
+	if (item.isContainer) {
 		bool containerActived = true;
 		if (OPENTIBIASERVER_TYPE == "CANARY") {
 			const uint8_t peekContainerType = msg.peekU8();
@@ -262,7 +267,9 @@ ObjectInstance Extractor::extractGetItem(uint16_t itemId, NetworkMessage& msg) {
 			}
 		}
 
-	} else if (item.isPodium) {
+	}
+
+	if (item.isPodium) {
 		// Podiums: +outfit +mount +direction +visible
 		Outfit outfit;
 		extractGetOutfit(msg, outfit);
@@ -270,24 +277,35 @@ ObjectInstance Extractor::extractGetItem(uint16_t itemId, NetworkMessage& msg) {
 		msg.getU8();    // lookDirection
 		msg.getBool();  // podiumVisible
 
-	} else if (item.upgradeClassification > 0) {
+	}
+
+	if (item.upgradeClassification > 0) {
 		// Items com tier: +1 byte
 		msg.getU8();  // tier level
 
-	} else if (item.clockExpire || item.expire || item.expireStop) {
+	}
+
+	if (item.clockExpire || item.expire || item.expireStop) {
 		// Items com expiracao: +5 bytes
 		msg.getU32();   // decayTime
 		msg.getBool();  // isTimerBrandNew
 
-	} else if (item.wearOut) {
+	}
+
+	if (item.wearOut) {
 		// Items com charges: +5 bytes
 		msg.getU32();   // charges
 		msg.getBool();  // isChargeBrandNew
 
-	} else if (item.isDecoKit) {
+	}
+
+	if (item.isDecoKit) {
 		// DecoKit (TFS): +2 bytes
 		msg.getU16();  // decoKitId
 	}
+
+	// OTCR: shader do item (feature 101), gravado pelo Canary no fim de todo item
+	ttrace::protocol::otcr::readItemExtras(msg);
 
 	// Calcular quantos bytes foram consumidos
 	const size_t bytesRemaining = msg.remaining();
@@ -430,6 +448,7 @@ void Extractor::extractGetCreature(uint16_t creatureType, NetworkMessage& msg, c
 
 		extractGetOutfit(msg, creature.outfit);
 		extractGetMount(msg, creature.outfit);
+		ttrace::protocol::otcr::readOutfitExtras(msg);
 
 		creature.lightLevel = msg.getU8();
 		creature.lightColor = msg.getU8();
@@ -470,6 +489,7 @@ void Extractor::extractGetCreature(uint16_t creatureType, NetworkMessage& msg, c
 		uint8_t markUnmarked = msg.getU8();
 		uint8_t inspectionType = msg.getU8();
 		creature.isUnpassable = msg.getBool();
+		ttrace::protocol::otcr::readCreatureExtras(msg);
 
 		spdlog::debug("[Extractor] Creature '{}': speechBubble={}, markUnmarked={}, inspectionType={}, isUnpassable={}",
 		              creature.name, creature.speechBubble, markUnmarked, inspectionType, creature.isUnpassable);
@@ -738,6 +758,9 @@ ItemData Extractor::extractGetItemData(uint16_t itemId, NetworkMessage& msg) {
 		itemData.decoKitId = msg.getU16();
 	}
 
+	// OTCR: shader do item (feature 101)
+	ttrace::protocol::otcr::readItemExtras(msg);
+
 	itemData.isValid = true;
 	return itemData;
 }
@@ -775,6 +798,7 @@ CreatureData Extractor::extractGetCreatureData(uint16_t creatureType, NetworkMes
 		// Outfit e Montaria
 		data.outfit = extractGetOutfitData(msg);
 		data.mount = extractGetMountData(msg);
+		ttrace::protocol::otcr::readOutfitExtras(msg);
 
 		// Informacao de luz
 		data.lightLevel = msg.getU8();
@@ -810,6 +834,7 @@ CreatureData Extractor::extractGetCreatureData(uint16_t creatureType, NetworkMes
 		data.markUnmarked = msg.getU8();
 		data.inspectionType = msg.getU8();
 		data.canWalkthroughEx = msg.getBool();
+		ttrace::protocol::otcr::readCreatureExtras(msg);
 
 		data.isValid = true;
 
@@ -1242,6 +1267,9 @@ void Extractor::processServerPacket(const std::vector<uint8_t>& data) {
 
 		// Verifica ItemDatabase na primeira execucao
 		if (m_serverFrames == 0) {
+			// Features OTCR sao por sessao: so valem depois do 0x43 desta gravacao
+			ttrace::protocol::OTClientFeatureManager::getInstance().reset();
+
 			auto& db = ItemDatabase::getInstance();
 			if (!db.isLoaded()) {
 				spdlog::error("[Extractor] ItemDatabase NOT LOADED!");
@@ -1380,6 +1408,24 @@ void Extractor::processServerPacket(const std::vector<uint8_t>& data) {
 		case ServerOpcode::SERVER_KILL_TRACKER:
 			extractServerSendKillTracker(msg);
 			break;
+
+		// ============================================================
+		// FEATURES DO OTCLIENT (0x43): liga os campos extras OTCR
+		// ============================================================
+		case ServerOpcode::SERVER_FEATURES: {
+			auto& features = ttrace::protocol::OTClientFeatureManager::getInstance();
+			const uint16_t count = msg.getU16();
+			for (uint16_t i = 0; i < count; ++i) {
+				const auto feature = static_cast<ttrace::protocol::enums::OTClientFeature>(msg.getU8());
+				if (msg.getU8() != 0) {
+					features.enableFeature(feature);
+				} else {
+					features.disableFeature(feature);
+				}
+			}
+			spdlog::info("[Extractor] SERVER_FEATURES: {} OTClient features ({} enabled)", count, features.getEnabledCount());
+			break;
+		}
 
 		// ============================================================
 		// FALA (falas de NPCs e criaturas)

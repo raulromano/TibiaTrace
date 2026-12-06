@@ -1,3 +1,4 @@
+#include "protocol/OTClientFeatureManager.hpp"
 #include "protocol/parsers/ClientPacketParser.hpp"
 
 #include "crypto/Rsa.hpp"
@@ -343,6 +344,9 @@ std::optional<std::vector<uint8_t>> parseClientFirstMessage(ttrace::protocol::co
 
 	// Inicia/Reseta compressão para ambas direções
 	session.initCompression();
+
+	// Conexao de jogo nova: as features OTCR (0x43) desta sessao ainda nao chegaram
+	ttrace::protocol::OTClientFeatureManager::getInstance().reset();
 
 	spdlog::debug("[{}] Handshake complete -> XTEA set, compression ready.", __FUNCTION__);
 

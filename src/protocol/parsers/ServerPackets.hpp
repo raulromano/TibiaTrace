@@ -16,6 +16,7 @@
 #include "crypto/Xtea.hpp"
 #include "extractor/assets/AssetDataProvider.hpp"
 #include "protocol/OTClientFeatureManager.hpp"
+#include "protocol/OtcrExtras.hpp"
 #include "protocol/UnknownOpcodeStats.hpp"
 #include "protocol/enums/OTClientFeatures.hpp"
 #include "protocol/enums/ProtocolDefinitions.hpp"
@@ -689,6 +690,14 @@ uint16_t getItem(uint16_t itemId, NetworkMessage& msg, bool printLog = false) {
 			}
 		}
 
+		// OTCR: shader do item (feature 101), gravado pelo Canary no fim de todo item
+		const std::string itemShader = ttrace::protocol::otcr::readItemExtras(msg);
+		if (printLog && !itemShader.empty()) {
+			GreyLog log;
+			log.out << std::format("[SERVER][getItem][{}] itemId: {} (itemNameDatabase: '{}'), shader: '{}'",
+			                       msg.getOpcodeName(), itemId, itemNameDatabase, itemShader);
+		}
+
 		// Captura item para o dashboard web
 		ttrace::web::captureItem(itemId, itemNameDatabase, item.isContainer, item.stackable, itemCount);
 
@@ -765,6 +774,7 @@ void getCreature(uint16_t type, NetworkMessage& msg, bool printLog = false) {
 
 			getOutfit(msg);
 			getMount(msg);
+			ttrace::protocol::otcr::readOutfitExtras(msg);
 
 			uint8_t lightInfoLevel = msg.getU8();
 			uint8_t lightInfoColor = msg.getU8();
@@ -794,6 +804,7 @@ void getCreature(uint16_t type, NetworkMessage& msg, bool printLog = false) {
 			uint8_t markUnmarked = msg.getU8();
 			uint8_t inspectionType = msg.getU8();
 			bool canWalkthroughEx = msg.getBool();
+			ttrace::protocol::otcr::readCreatureExtras(msg);
 
 			if (printLog) {
 				if (printLog) {
@@ -1777,7 +1788,8 @@ void serverSendFeatures(NetworkMessage& msg, bool printLog = true) {
 		}
 
 		for (int i = 0; i < featureCount; ++i) {
-			uint16_t featureId = msg.getU16();
+			// Canary sendOTCRFeatures e OTClient parseFeatures: id da feature em 1 byte, depois 1 byte enabled
+			uint16_t featureId = msg.getU8();
 			uint8_t enabled = msg.getU8();
 
 			// Armazena estado da feature CUSTOMIZADA do OTClient no OTClientFeatureManager
@@ -4208,6 +4220,7 @@ void serverSendCreatureOutfit(NetworkMessage& msg, bool printLog = true) {
 		uint32_t creatureId = msg.getU32();
 		uint16_t outfitLooktype = getOutfit(msg);
 		uint16_t mountLooktype = getMount(msg);
+		ttrace::protocol::otcr::readOutfitExtras(msg);
 
 		if (printLog) {
 			GreenLog log;
@@ -6626,8 +6639,16 @@ void serverSendChooseOutfit(NetworkMessage& msg, bool printLog = true) {
 	try {
 		const uint16_t outfitLookType = getOutfit(msg);
 
-		bool noSkipWithoutMount = true;
-		const uint16_t mountLookType = getMount(msg, false, noSkipWithoutMount);
+		// Canary: AddOutfit grava mount (+4 cores se != 0) e, em OTCR, asa/aura/efeito/shader;
+		// so depois vem as 4 cores da montaria quando lookMount == 0.
+		const uint16_t mountLookType = getMount(msg);
+		ttrace::protocol::otcr::readOutfitExtras(msg);
+		if (mountLookType == 0) {
+			msg.getU8();  // lookMountHead
+			msg.getU8();  // lookMountBody
+			msg.getU8();  // lookMountLegs
+			msg.getU8();  // lookMountFeet
+		}
 		const uint16_t familiarLookType = getFamiliar(msg);
 
 		uint16_t outfitCount = msg.getU16();
@@ -6712,6 +6733,15 @@ void serverSendChooseOutfit(NetworkMessage& msg, bool printLog = true) {
 				GreenLog log;
 				log.out << std::format("--- outfitWindowType: {}, isMounted: {}, isRandomMounted: {}", outfitWindowType,
 				                       isMounted ? "true" : "false", isRandomMounted ? "true" : "false");
+			}
+
+			// OTCR: listas de asas, auras, efeitos e shaders (feature 118)
+			const auto otcrLists = ttrace::protocol::otcr::readOutfitWindowLists(msg);
+			if (printLog && ttrace::protocol::otcr::enabled(
+			                    ttrace::protocol::enums::OTClientFeature::OTC_GameWingsAurasEffectsShader)) {
+				GreenLog log;
+				log.out << std::format("--- [OTCR] wings: {}, auras: {}, effects: {}, shaders: {}", otcrLists.wings.size(),
+				                       otcrLists.auras.size(), otcrLists.effects.size(), otcrLists.shaders.size());
 			}
 
 		} else if (outfitWindowType == 3) {  // TryHirelingDress
@@ -7577,6 +7607,7 @@ void serverSendCyclopediaCharacterInfo(NetworkMessage& msg, bool printLog = true
 			const uint16_t level = msg.getU16();
 
 			const uint16_t outfitLooktype = getOutfit(msg);
+			ttrace::protocol::otcr::readOutfitExtras(msg);  // Canary AddOutfit(..., false) grava os extras OTCR mesmo sem mount
 
 			// [recebe 1 do canary] Resumo da loja e titulos de personagem
 			const uint8_t unknownAppearance = msg.getU8();
@@ -8088,6 +8119,7 @@ void serverSendCyclopediaCharacterInfo(NetworkMessage& msg, bool printLog = true
 
 			const std::string playerName = msg.getString();
 			const uint16_t outfitLooktype = getOutfit(msg);
+			ttrace::protocol::otcr::readOutfitExtras(msg);  // Canary AddOutfit(..., false) grava os extras OTCR mesmo sem mount
 
 			const uint8_t playerDescriptionSize = msg.getU8();
 
