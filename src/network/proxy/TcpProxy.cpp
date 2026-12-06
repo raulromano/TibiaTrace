@@ -13,6 +13,7 @@
 #include "protocol/parsers/ServerPacketParser.hpp"
 #include "recorder/Recorder.hpp"
 #include "utils/Common.hpp"
+#include "utils/PacketFraming.hpp"
 #include "web/PacketNotifier.hpp"
 
 using tcp = asio::ip::tcp;
@@ -83,6 +84,32 @@ TcpProxy::TcpProxy(asio::io_context& ioContext, const std::string& listenAddress
 	m_acceptor.listen();
 
 	m_listenPort = m_acceptor.local_endpoint().port();
+}
+
+void TcpProxy::closeSession(const std::shared_ptr<tcp::socket>& clientSocket,
+                            const std::shared_ptr<tcp::socket>& serverSocket,
+                            const std::shared_ptr<ttrace::protocol::codec::SessionState>& session) {
+	// Limpa a sessao ativa e filas pendentes se for a mesma sessao
+	{
+		std::lock_guard<std::mutex> lock(m_activeSessionMutex);
+		if (m_activeSession == session) {
+			m_activeClientSocket.reset();
+			m_activeServerSocket.reset();
+			m_activeSession.reset();
+			m_pendingInjectionsToServer.clear();
+			m_pendingInjectionsToClient.clear();
+		}
+	}
+	std::error_code closeError;
+	clientSocket->shutdown(tcp::socket::shutdown_both, closeError);
+	clientSocket->close(closeError);
+	serverSocket->shutdown(tcp::socket::shutdown_both, closeError);
+	serverSocket->close(closeError);
+	session->clientAccumulationBuffer.clear();
+	session->clientAccumulationBuffer.shrink_to_fit();
+	session->serverAccumulationBuffer.clear();
+	session->serverAccumulationBuffer.shrink_to_fit();
+	session->endCompression();
 }
 
 void TcpProxy::start() {
@@ -193,23 +220,7 @@ void TcpProxy::onClientRead(std::shared_ptr<tcp::socket> clientSocket, std::shar
 			if (error != asio::error::eof) {
 				spdlog::warn("[{}] Client read error: {}", __FUNCTION__, error.message());
 			}
-			// Limpa a sessao ativa e filas pendentes se for a mesma sessao
-			{
-				std::lock_guard<std::mutex> lock(m_activeSessionMutex);
-				if (m_activeSession == session) {
-					m_activeClientSocket.reset();
-					m_activeServerSocket.reset();
-					m_activeSession.reset();
-					m_pendingInjectionsToServer.clear();
-					m_pendingInjectionsToClient.clear();
-				}
-			}
-			std::error_code closeError;
-			clientSocket->shutdown(tcp::socket::shutdown_both, closeError);
-			clientSocket->close(closeError);
-			serverSocket->shutdown(tcp::socket::shutdown_both, closeError);
-			serverSocket->close(closeError);
-			session->endCompression();
+			closeSession(clientSocket, serverSocket, session);
 			return;
 		}
 
@@ -225,6 +236,13 @@ void TcpProxy::onClientRead(std::shared_ptr<tcp::socket> clientSocket, std::shar
 		spdlog::debug("[{}] Received {} bytes, accumulation buffer now has {} bytes", __FUNCTION__, bytesRead,
 		              session->clientAccumulationBuffer.size());
 
+		if (session->clientAccumulationBuffer.size() > ttrace::utils::constants::MAX_ACCUMULATION_BUFFER_SIZE) {
+			spdlog::error("[{}] Buffer do cliente passou de {} bytes sem formar um pacote; encerrando a sessao.",
+			              __FUNCTION__, ttrace::utils::constants::MAX_ACCUMULATION_BUFFER_SIZE);
+			closeSession(clientSocket, serverSocket, session);
+			return;
+		}
+
 		// Tenta processar o pacote a partir do buffer acumulado
 		std::optional<std::vector<uint8_t>> modifiedClientFirstMessage;
 		try {
@@ -234,12 +252,7 @@ void TcpProxy::onClientRead(std::shared_ptr<tcp::socket> clientSocket, std::shar
 			    m_recorder);
 		} catch (const std::exception& e) {
 			spdlog::error("[{}] Exception parsing client message: {}", __FUNCTION__, e.what());
-			session->clientAccumulationBuffer.clear();
-			std::error_code closeError;
-			clientSocket->shutdown(tcp::socket::shutdown_both, closeError);
-			clientSocket->close(closeError);
-			serverSocket->shutdown(tcp::socket::shutdown_both, closeError);
-			serverSocket->close(closeError);
+			closeSession(clientSocket, serverSocket, session);
 			return;
 		}
 
@@ -362,19 +375,37 @@ void TcpProxy::onClientRead(std::shared_ptr<tcp::socket> clientSocket, std::shar
 // SERVIDOR -> CLIENTE
 // ============================================================================
 
-void TcpProxy::processServerAccumulationBuffer(ttrace::protocol::codec::SessionState& session) {
+bool TcpProxy::processServerAccumulationBuffer(ttrace::protocol::codec::SessionState& session) {
+	using ttrace::utils::framing::FrameStatus;
+
 	// Processa pacotes do buffer de acumulacao
 	// Continua processando enquanto houver pacotes completos no buffer
 	while (!session.serverAccumulationBuffer.empty()) {
 		const size_t bufferSize = session.serverAccumulationBuffer.size();
+		const std::span<const uint8_t> pending(session.serverAccumulationBuffer.data(), bufferSize);
 
-		const size_t bytesConsumed = ttrace::protocol::parsers::ServerPacketParser::parseServerMessage(
-		    session, std::span<const uint8_t>(session.serverAccumulationBuffer.data(), bufferSize), m_recorder);
-
-		if (bytesConsumed == 0) {
-			// Nao ha dados suficientes para montar um pacote completo
-			spdlog::debug("[{}] Waiting for more data (buffer has {} bytes)", __FUNCTION__, bufferSize);
+		// Valida o tamanho declarado antes de esperar mais bytes
+		const auto frame = ttrace::utils::framing::inspectFrame(pending);
+		if (frame.status == FrameStatus::Invalid) {
+			spdlog::error("[{}] Tamanho de pacote declarado invalido ({} bytes, limite {}); stream dessincronizado.",
+			              __FUNCTION__, frame.totalSize, ttrace::utils::constants::MAX_DECLARED_PACKET_SIZE);
+			return false;
+		}
+		if (frame.status == FrameStatus::NeedMoreData) {
+			spdlog::debug("[{}] Waiting for more data (buffer has {} bytes, need {})", __FUNCTION__, bufferSize,
+			              frame.totalSize);
 			break;
+		}
+
+		size_t bytesConsumed = ttrace::protocol::parsers::ServerPacketParser::parseServerMessage(session, pending,
+		                                                                                         m_recorder);
+
+		if (bytesConsumed == 0 || bytesConsumed > bufferSize) {
+			// O pacote esta inteiro no buffer mas o parser nao conseguiu usa-lo. Descarta so
+			// esse pacote para nao travar o buffer esperando dados que nunca vao resolver.
+			spdlog::warn("[{}] Parser nao consumiu um pacote completo de {} bytes; descartando.", __FUNCTION__,
+			             frame.totalSize);
+			bytesConsumed = frame.totalSize;
 		}
 
 		// Remove os bytes ja consumidos do buffer
@@ -383,6 +414,7 @@ void TcpProxy::processServerAccumulationBuffer(ttrace::protocol::codec::SessionS
 		session.serverAccumulationBuffer.erase(session.serverAccumulationBuffer.begin(),
 		                                       session.serverAccumulationBuffer.begin() + bytesConsumed);
 	}
+	return true;
 }
 
 void TcpProxy::onServerRead(std::shared_ptr<tcp::socket> clientSocket, std::shared_ptr<tcp::socket> serverSocket,
@@ -395,23 +427,7 @@ void TcpProxy::onServerRead(std::shared_ptr<tcp::socket> clientSocket, std::shar
 			if (error != asio::error::eof) {
 				spdlog::warn("[TcpProxy::onServerRead] Server read error: {}", error.message());
 			}
-			// Limpa a sessao ativa e filas pendentes se for a mesma sessao
-			{
-				std::lock_guard<std::mutex> lock(m_activeSessionMutex);
-				if (m_activeSession == session) {
-					m_activeClientSocket.reset();
-					m_activeServerSocket.reset();
-					m_activeSession.reset();
-					m_pendingInjectionsToServer.clear();
-					m_pendingInjectionsToClient.clear();
-				}
-			}
-			std::error_code closeError;
-			clientSocket->shutdown(tcp::socket::shutdown_both, closeError);
-			clientSocket->close(closeError);
-			serverSocket->shutdown(tcp::socket::shutdown_both, closeError);
-			serverSocket->close(closeError);
-			session->endCompression();
+			closeSession(clientSocket, serverSocket, session);
 			return;
 		}
 
@@ -427,15 +443,29 @@ void TcpProxy::onServerRead(std::shared_ptr<tcp::socket> clientSocket, std::shar
 		spdlog::debug("[onServerRead] Received {} bytes, accumulation buffer now has {} bytes", bytesRead,
 		              session->serverAccumulationBuffer.size());
 
+		if (session->serverAccumulationBuffer.size() > ttrace::utils::constants::MAX_ACCUMULATION_BUFFER_SIZE) {
+			spdlog::error("[TcpProxy::onServerRead] Buffer do servidor passou de {} bytes sem formar um pacote; "
+			              "encerrando a sessao.",
+			              ttrace::utils::constants::MAX_ACCUMULATION_BUFFER_SIZE);
+			closeSession(clientSocket, serverSocket, session);
+			return;
+		}
+
 		// Processa pacotes do buffer de acumulacao
+		bool streamOk = true;
 		try {
-			processServerAccumulationBuffer(*session);
+			streamOk = processServerAccumulationBuffer(*session);
 		} catch (const std::exception& e) {
 			spdlog::error("[TcpProxy::onServerRead] Exception in processServerAccumulationBuffer: {}", e.what());
 			session->serverAccumulationBuffer.clear();
 		} catch (...) {
 			spdlog::error("[TcpProxy::onServerRead] Unknown exception in processServerAccumulationBuffer");
 			session->serverAccumulationBuffer.clear();
+		}
+
+		if (!streamOk) {
+			closeSession(clientSocket, serverSocket, session);
+			return;
 		}
 
 		// Cria um pacote para encaminhar os dados brutos ao cliente

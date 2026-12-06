@@ -104,6 +104,20 @@ constexpr uint32_t RECORDER_FLUSH_EVERY_FRAMES = 64;
 constexpr uint32_t RECORDER_FLUSH_INTERVAL_MS = 250;
 
 // ============================================================================
+// Limites do proxy TCP
+// ============================================================================
+
+// Teto dos buffers de acumulacao (cliente e servidor) de cada sessao. Se um lado
+// mandar mais do que isso sem formar um pacote, a sessao e encerrada em vez de
+// crescer a memoria sem limite.
+constexpr size_t MAX_ACCUMULATION_BUFFER_SIZE = 4 * 1024 * 1024;
+
+// Maior tamanho de dados (blocos XTEA * 8) aceito no header [u16 blocos][u32 seq] de
+// um pacote. O campo permite ate ~512 KiB, mas nenhum servidor envia mensagens
+// desse tamanho; acima disso o stream esta dessincronizado.
+constexpr size_t MAX_DECLARED_PACKET_SIZE = 128 * 1024;
+
+// ============================================================================
 // Constantes de Itens do Protocolo Tibia
 // ============================================================================
 

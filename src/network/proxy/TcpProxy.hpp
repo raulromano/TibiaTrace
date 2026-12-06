@@ -50,7 +50,14 @@ private:
 	                  std::shared_ptr<ttrace::protocol::codec::SessionState> session,
 	                  std::shared_ptr<std::vector<uint8_t>> readBufServer);
 
-	void processServerAccumulationBuffer(ttrace::protocol::codec::SessionState& session);
+	/// Processa os pacotes completos do buffer do servidor. Retorna false se o stream
+	/// estiver corrompido (tamanho declarado invalido) e a sessao precisar ser encerrada.
+	bool processServerAccumulationBuffer(ttrace::protocol::codec::SessionState& session);
+
+	/// Fecha os dois sockets e limpa o estado de injecao se for a sessao ativa.
+	void closeSession(const std::shared_ptr<asio::ip::tcp::socket>& client,
+	                  const std::shared_ptr<asio::ip::tcp::socket>& server,
+	                  const std::shared_ptr<ttrace::protocol::codec::SessionState>& session);
 
 	asio::io_context& m_io;
 	asio::ip::tcp::acceptor m_acceptor;
