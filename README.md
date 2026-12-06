@@ -245,6 +245,11 @@ git ls-files 'src/*.cpp' 'src/*.hpp' 'tests/*.cpp' | xargs clang-format -i
 
 O cliente precisa enviar o login HTTP para `127.0.0.1:8888` (porta do `HttpLoginProxy`).
 
+Por padrão o proxy de login escuta só em `127.0.0.1`: ele recebe e-mail e senha da conta,
+então não fica aberto para a rede. Para usar um cliente em outra máquina da rede, marque
+**Aceitar login de outras maquinas da rede** no painel (ou rode com
+`TIBIATRACE_LOGIN_LISTEN_ALL=1`); aí ele escuta em `0.0.0.0:8888` e o log avisa.
+
 **Cliente CipSoft (Real Tibia)** — usado por padrão. O cliente conecta a um endpoint
 fixo em `tibia.com`. Para redirecionar ao proxy local, use um dos métodos:
 - Entrada em `/etc/hosts` apontando o domínio do login para `127.0.0.1`
@@ -281,7 +286,7 @@ python3 scripts/patch_cipsoft_client.py --check
 # Patch padrão (URL http://127.0.0.1:8888/login.php + chave RSA do OpenTibia/Canary)
 python3 scripts/patch_cipsoft_client.py
 
-# Outro endereço (ex.: o seu servidor na rede local) e cliente em outro caminho
+# Outro endereço (ex.: TibiaTrace em outra máquina da rede, com o login liberado para a rede) e cliente em outro caminho
 python3 scripts/patch_cipsoft_client.py --url http://192.168.0.10:8888/login.php /caminho/para/client
 
 # Módulo RSA próprio (256 caracteres hex)
@@ -401,7 +406,7 @@ tests/                          # Testes unitários (Catch2)
 
 | Constante | Valor | Descrição |
 |-----------|-------|-----------|
-| `LOGIN_PROXY_LISTEN_PORT` | 8888 | Porta do proxy de login |
+| `LOGIN_PROXY_LISTEN_PORT` | 8888 | Porta do proxy de login (escuta em 127.0.0.1; 0.0.0.0 só com `TIBIATRACE_LOGIN_LISTEN_ALL=1` ou a opção do painel) |
 | `RSA_BLOCK_SIZE` | 128 | Tamanho do bloco RSA (bytes) |
 | `MAP_WIDTH` / `MAP_HEIGHT` | 18 / 14 | Dimensões do mapa (tiles) |
 | `MAP_MAX_LAYERS` | 16 | Andares (0-15) |

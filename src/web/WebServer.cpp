@@ -295,6 +295,7 @@ void WebServer::routeRequest(std::shared_ptr<asio::ip::tcp::socket> socket, cons
 				std::string serverType = json.value("serverType", "TFS");
 				std::string rsaPrivateKeyPath = json.value("rsaPrivateKeyPath", "");
 				std::string xteaDelta = json.value("xteaDelta", "");
+				bool loginListenAll = json.value("loginListenAll", false);
 
 				if (loginUrl.empty() || tibiaDir.empty()) {
 					nlohmann::json resp;
@@ -310,7 +311,7 @@ void WebServer::routeRequest(std::shared_ptr<asio::ip::tcp::socket> socket, cons
 					std::lock_guard<std::mutex> lock(m_startCallbackMutex);
 					if (m_startCallback) {
 						error = m_startCallback(loginUrl, tibiaDir, rsaKeyType, rsaCustomModulus, serverType, rsaPrivateKeyPath,
-						                        xteaDelta);
+						                        xteaDelta, loginListenAll);
 					} else {
 						error = "Start callback not configured";
 					}

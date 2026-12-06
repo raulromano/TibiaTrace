@@ -112,10 +112,12 @@ public:
 
 	/// Tipo de callback para iniciar o sniffer pela GUI.
 	/// Recebe loginUrl, tibiaDir, rsaKeyType, rsaCustomModulus, serverType, rsaPrivateKeyPath (caminho de um PEM, pode
-	/// ser vazio) e xteaDelta (hex, vazio = padrao), retorna string vazia em caso de sucesso ou mensagem de erro.
+	/// ser vazio), xteaDelta (hex, vazio = padrao) e loginListenAll (proxy de login em todas as interfaces em vez de
+	/// so 127.0.0.1), retorna string vazia em caso de sucesso ou mensagem de erro.
 	using StartCallback = std::function<std::string(
 	    const std::string& loginUrl, const std::string& tibiaDir, int rsaKeyType, const std::string& rsaCustomModulus,
-	    const std::string& serverType, const std::string& rsaPrivateKeyPath, const std::string& xteaDelta)>;
+	    const std::string& serverType, const std::string& rsaPrivateKeyPath, const std::string& xteaDelta,
+	    bool loginListenAll)>;
 
 	/// Tipo de callback para execucao de ferramentas.
 	/// Recebe um objeto JSON de configuracao, retorna string vazia em caso de sucesso ou mensagem de erro.

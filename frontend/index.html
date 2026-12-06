@@ -1682,6 +1682,11 @@
               <input class="setup-input" id="setupXteaDelta" type="text" placeholder="9E3779B9">
             </div>
 
+            <div class="setup-field">
+              <label class="setup-label"><input type="checkbox" id="setupLoginListenAll"> Aceitar login de outras maquinas da rede</label>
+              <div class="setup-hint">Desmarcado (padrao): o proxy de login escuta so em 127.0.0.1. Marcado: escuta em 0.0.0.0, e qualquer maquina da rede pode enviar login por ele. Tambem liga com TIBIATRACE_LOGIN_LISTEN_ALL=1</div>
+            </div>
+
             <button class="setup-btn" id="setupStartBtn">Start Sniffer</button>
             <div class="setup-error" id="setupError"></div>
             <div class="setup-version">TibiaTrace v1.0.8</div>
@@ -2204,6 +2209,7 @@
         setupCustomRsaModulus: $('#setupCustomRsaModulus'),
         setupRsaPrivateKeyPath: $('#setupRsaPrivateKeyPath'),
         setupXteaDelta: $('#setupXteaDelta'),
+        setupLoginListenAll: $('#setupLoginListenAll'),
         setupStartBtn: $('#setupStartBtn'),
         setupError: $('#setupError'),
         // Dashboard / Sniffer
@@ -3359,7 +3365,7 @@
           const response = await fetch('/api/start', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ loginUrl, tibiaDir, rsaKeyType, rsaCustomModulus, serverType, rsaPrivateKeyPath: dom.setupRsaPrivateKeyPath ? dom.setupRsaPrivateKeyPath.value.trim() : '', xteaDelta: dom.setupXteaDelta ? dom.setupXteaDelta.value.trim().replace(/^0x/i, '') : '' }),
+            body: JSON.stringify({ loginUrl, tibiaDir, rsaKeyType, rsaCustomModulus, serverType, rsaPrivateKeyPath: dom.setupRsaPrivateKeyPath ? dom.setupRsaPrivateKeyPath.value.trim() : '', xteaDelta: dom.setupXteaDelta ? dom.setupXteaDelta.value.trim().replace(/^0x/i, '') : '', loginListenAll: dom.setupLoginListenAll ? dom.setupLoginListenAll.checked : false }),
           });
 
           const result = await response.json();

@@ -4,6 +4,7 @@
 #include "extractor/assets/AssetDataProvider.hpp"
 #include "extractor/proto/ProtoExtractor.hpp"
 #include "network/proxy/HttpLoginProxy.hpp"
+#include "network/proxy/ListenAddress.hpp"
 #include "network/proxy/TcpProxy.hpp"
 #include "network/store/GameEndpointStore.hpp"
 #include "protocol/items/AppearancesLoader.hpp"
@@ -1591,7 +1592,7 @@ std::unique_ptr<SnifferState> g_sniffer;
 std::string startSnifferFromGUI(asio::io_context& io, ttrace::web::WebServer& webServer, const std::string& loginUrl,
                                 const std::string& tibiaDir, int rsaKeyType = 0,
                                 const std::string& rsaCustomModulus = "", std::string rsaPrivateKeyPath = "",
-                                std::string xteaDeltaHex = "") {
+                                std::string xteaDeltaHex = "", bool loginListenAll = false) {
 	// 00) Delta do XTEA: padrao do Tibia, ou o de um servidor com XTEA proprio (painel ou TIBIATRACE_XTEA_DELTA)
 	if (xteaDeltaHex.empty()) {
 		if (const char* envDelta = std::getenv("TIBIATRACE_XTEA_DELTA")) {
@@ -1724,8 +1725,16 @@ std::string startSnifferFromGUI(asio::io_context& io, ttrace::web::WebServer& we
 
 	g_sniffer->gameProxy->setRecorder(g_sniffer->recorder.get());
 
-	asio::ip::tcp::endpoint loginListenEp(asio::ip::make_address("0.0.0.0"),
-	                                      ttrace::utils::constants::LOGIN_PROXY_LISTEN_PORT);
+	// Proxy de login so em 127.0.0.1, a nao ser que o usuario peca todas as interfaces (painel ou variavel de ambiente)
+	const auto loginListenAddress = ttrace::network::loginProxyListenAddress(
+	    loginListenAll, std::getenv(ttrace::network::LOGIN_LISTEN_ALL_ENV));
+	asio::ip::tcp::endpoint loginListenEp(loginListenAddress, ttrace::utils::constants::LOGIN_PROXY_LISTEN_PORT);
+	if (loginListenAddress.is_unspecified()) {
+		spdlog::warn("Proxy HTTP de login escutando em TODAS as interfaces ({}:{}); qualquer maquina da rede pode usa-lo.",
+		             loginListenAddress.to_string(), loginListenEp.port());
+	} else {
+		spdlog::info("Proxy HTTP de login escutando em {}:{}", loginListenAddress.to_string(), loginListenEp.port());
+	}
 	g_sniffer->loginProxy = std::make_unique<HttpLoginProxy>(io, loginListenEp, loginUrl, static_cast<int>(gameProxyPort),
 	                                                         *g_sniffer->endpointStore);
 	g_sniffer->loginProxy->start();
@@ -1915,12 +1924,12 @@ int main() {
 		webServer.setStartCallback([&io, &webServer](const std::string& loginUrl, const std::string& tibiaDir,
 		                                             int rsaKeyType, const std::string& rsaCustomModulus,
 		                                             const std::string& serverType, const std::string& rsaPrivateKeyPath,
-		                                             const std::string& xteaDelta) -> std::string {
+		                                             const std::string& xteaDelta, bool loginListenAll) -> std::string {
 			// Configura o tipo de servidor OT antes de iniciar
 			ttrace::utils::constants::OPENTIBIASERVER_TYPE = serverType;
 			spdlog::info("Server type set to: {}", serverType);
 			return startSnifferFromGUI(io, webServer, loginUrl, tibiaDir, rsaKeyType, rsaCustomModulus, rsaPrivateKeyPath,
-			                           xteaDelta);
+			                           xteaDelta, loginListenAll);
 		});
 
 		// 3.1) Registrar callbacks das ferramentas
