@@ -12,6 +12,7 @@
 #include <spdlog/spdlog.h>
 #include <sstream>
 
+#include "protocol/TrafficStats.hpp"
 #include "protocol/UnknownOpcodeStats.hpp"
 #include "utils/ExecutablePath.hpp"
 
@@ -812,10 +813,14 @@ std::string WebServer::buildStatusJson() {
 	j["characterName"] = m_status.characterName;
 	j["worldName"] = m_status.worldName;
 	j["clientVersion"] = m_status.clientVersion;
-	j["packetsCaptured"] = m_status.packetsCaptured;
-	j["clientPackets"] = m_status.clientPackets;
-	j["serverPackets"] = m_status.serverPackets;
-	j["bytesTransferred"] = m_status.bytesTransferred;
+	// Contadores alimentados pelo proxy TCP (bytes) e pelos parsers que ele chama (pacotes)
+	const auto traffic = ttrace::protocol::TrafficStats::instance().snapshot();
+	j["packetsCaptured"] = traffic.totalPackets();
+	j["clientPackets"] = traffic.clientPackets;
+	j["serverPackets"] = traffic.serverPackets;
+	j["bytesTransferred"] = traffic.totalBytes();
+	j["clientBytes"] = traffic.clientBytes;
+	j["serverBytes"] = traffic.serverBytes;
 	j["startTime"] = m_status.startTime;
 
 	// Opcodes que os parsers nao reconheceram, por direcao e por numero de opcode

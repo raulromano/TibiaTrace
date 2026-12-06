@@ -61,10 +61,7 @@ struct SnifferStatus {
 	std::string characterName;
 	std::string worldName;
 	std::string clientVersion;
-	uint64_t packetsCaptured = 0;
-	uint64_t clientPackets = 0;
-	uint64_t serverPackets = 0;
-	uint64_t bytesTransferred = 0;
+	// Pacotes e bytes nao ficam aqui: /api/status le de ttrace::protocol::TrafficStats
 	std::string startTime;
 };
 

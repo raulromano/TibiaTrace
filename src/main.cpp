@@ -7,6 +7,7 @@
 #include "network/proxy/ListenAddress.hpp"
 #include "network/proxy/TcpProxy.hpp"
 #include "network/store/GameEndpointStore.hpp"
+#include "protocol/TrafficStats.hpp"
 #include "protocol/items/AppearancesLoader.hpp"
 #include "protocol/items/ItemDatabase.hpp"
 #include "recorder/Recorder.hpp"
@@ -1691,6 +1692,7 @@ std::string startSnifferFromGUI(asio::io_context& io, ttrace::web::WebServer& we
 	}
 
 	// 6) Criar componentes do sniffer
+	ttrace::protocol::TrafficStats::instance().reset();
 	g_sniffer = std::make_unique<SnifferState>();
 	g_sniffer->clientVersion = clientVersion;
 

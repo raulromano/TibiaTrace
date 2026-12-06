@@ -15,6 +15,7 @@
 #include "crypto/Xtea.hpp"
 #include "extractor/assets/AssetDataProvider.hpp"
 #include "protocol/OTClientFeatureManager.hpp"
+#include "protocol/TrafficStats.hpp"
 #include "protocol/UnknownOpcodeStats.hpp"
 #include "protocol/enums/ClientOpcodeConfig.hpp"
 #include "protocol/enums/ClientOpcodes.hpp"
@@ -4477,6 +4478,7 @@ void readClientPacket(uint16_t protocolVersion, std::span<const uint8_t> payload
 	const uint8_t opcode = msg.getU8();
 	msg.setOpcode(opcode);
 	msg.setOpcodeName(magic_enum::enum_name(static_cast<ClientOpcode>(opcode)));
+	ttrace::protocol::TrafficStats::instance().recordPacket(ttrace::protocol::PacketDirection::Client);
 
 	// Verifica se o log esta habilitado para este opcode
 	bool printLog = ttrace::protocol::enums::isClientOpcodeLoggingEnabled(opcode);

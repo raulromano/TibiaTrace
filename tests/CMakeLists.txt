@@ -15,6 +15,7 @@ add_executable(TibiaTraceTests
   test_parser_resync.cpp
   test_otcr_extras.cpp
   test_listen_address.cpp
+  test_traffic_stats.cpp
   ${CMAKE_SOURCE_DIR}/src/crypto/Xtea.cpp
   ${CMAKE_SOURCE_DIR}/src/crypto/Compression.cpp
   ${CMAKE_SOURCE_DIR}/src/crypto/Rsa.cpp

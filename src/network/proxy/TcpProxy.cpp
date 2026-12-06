@@ -8,6 +8,7 @@
 
 #include "crypto/Xtea.hpp"
 #include "network/store/GameEndpointStore.hpp"
+#include "protocol/TrafficStats.hpp"
 #include "protocol/codec/SessionState.hpp"
 #include "protocol/parsers/ClientPacketParser.hpp"
 #include "protocol/parsers/ServerPacketParser.hpp"
@@ -230,6 +231,8 @@ void TcpProxy::onClientRead(std::shared_ptr<tcp::socket> clientSocket, std::shar
 			return;
 		}
 
+		ttrace::protocol::TrafficStats::instance().recordBytes(ttrace::protocol::PacketDirection::Client, bytesRead);
+
 		// Adiciona os novos dados ao buffer de acumulacao
 		session->clientAccumulationBuffer.insert(session->clientAccumulationBuffer.end(), clientReadBuffer->begin(),
 		                                         clientReadBuffer->begin() + bytesRead);
@@ -436,6 +439,8 @@ void TcpProxy::onServerRead(std::shared_ptr<tcp::socket> clientSocket, std::shar
 			onServerRead(clientSocket, serverSocket, session, serverReadBuffer);
 			return;
 		}
+
+		ttrace::protocol::TrafficStats::instance().recordBytes(ttrace::protocol::PacketDirection::Server, bytesRead);
 
 		// Adiciona os novos dados ao buffer de acumulacao
 		session->serverAccumulationBuffer.insert(session->serverAccumulationBuffer.end(), serverReadBuffer->begin(),

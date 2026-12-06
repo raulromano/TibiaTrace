@@ -17,6 +17,7 @@
 #include "extractor/assets/AssetDataProvider.hpp"
 #include "protocol/OTClientFeatureManager.hpp"
 #include "protocol/OtcrExtras.hpp"
+#include "protocol/TrafficStats.hpp"
 #include "protocol/UnknownOpcodeStats.hpp"
 #include "protocol/enums/OTClientFeatures.hpp"
 #include "protocol/enums/ProtocolDefinitions.hpp"
@@ -10517,6 +10518,7 @@ uint32_t readServerPacket(uint16_t protocolVersion, std::span<const uint8_t> pay
 	uint8_t opcode = msg.getU8();
 	msg.setOpcode(opcode);
 	msg.setOpcodeName(magic_enum::enum_name(static_cast<ServerOpcode>(opcode)));
+	ttrace::protocol::TrafficStats::instance().recordPacket(ttrace::protocol::PacketDirection::Server);
 
 	// Verificar se o log esta habilitado para este opcode
 	bool printLog = ttrace::protocol::enums::isServerOpcodeLoggingEnabled(opcode);
