@@ -266,20 +266,48 @@ A chave RSA é armazenada como string ASCII hex uppercase de 256 chars (128 byte
 1024 bits). A URL é null-terminated; URL nova menor pode ser pad com `\x00` até
 o tamanho original (preserva o tamanho do binário, sem realocar relocações).
 
-Use o script auxiliar (idempotente, com backup automático):
+> **Aviso:** modificar o cliente oficial da CipSoft viola os termos de serviço do Tibia
+> e pode resultar em **banimento da conta**. Use o patch apenas para conectar no seu
+> próprio servidor OpenTibia, nunca em servidores oficiais. O script não esconde a
+> alteração nem tenta contornar o anti-cheat (BattlEye); ele só troca a URL de login e
+> o módulo RSA. Para servidores próprios, o OTClient (abaixo) dispensa qualquer patch.
+
+Use o script auxiliar (idempotente, com backup automático e sha256 antes/depois):
 
 ```bash
+# Estado atual do binário, sem gravar nada: original / patched / unknown
+python3 scripts/patch_cipsoft_client.py --check
+
+# Patch padrão (URL http://127.0.0.1:8888/login.php + chave RSA do OpenTibia/Canary)
 python3 scripts/patch_cipsoft_client.py
-# ou para cliente em outro caminho:
-python3 scripts/patch_cipsoft_client.py /caminho/para/Tibia/bin/client
+
+# Outro endereço (ex.: o seu servidor na rede local) e cliente em outro caminho
+python3 scripts/patch_cipsoft_client.py --url http://192.168.0.10:8888/login.php /caminho/para/client
+
+# Módulo RSA próprio (256 caracteres hex)
+python3 scripts/patch_cipsoft_client.py --rsa custom --rsa-hex <MODULO_HEX>
+
+# Desfazer: devolve o backup .preTrace
+python3 scripts/patch_cipsoft_client.py --restore
 ```
 
-Caminho padrão no Linux: `~/.local/share/CipSoft GmbH/Tibia/packages/Tibia/bin/client`.
-O script cria `client.preTrace` antes da primeira aplicação.
+Sem caminho, o script procura o cliente no lugar padrão do sistema:
+
+| Sistema | Caminho |
+|---------|---------|
+| Linux | `~/.local/share/CipSoft GmbH/Tibia/packages/Tibia/bin/client` |
+| Windows | `%LOCALAPPDATA%\Tibia\packages\Tibia\bin\client.exe` |
+| macOS | busca em `~/Library/Application Support/CipSoft GmbH/Tibia`, `/Applications` e `~/Applications` (executável `client` ou `Tibia` dentro de um `.app`); se achar mais de um, pede o caminho |
+
+O script cria `client.preTrace` antes da primeira aplicação e sempre aplica o patch
+sobre o binário original (o próprio arquivo ou o backup), então rodar de novo com os
+mesmos argumentos não muda nada e trocar a `--url` não acumula alterações. A nova URL
+precisa caber no espaço da original (53 bytes); se não couber, o script para com erro.
 
 **Importante:** o launcher CipSoft sobrescreve o binário após atualização do cliente
-— reaplique o patch após cada update. **Não abra pelo launcher** durante o uso do
-TibiaTrace; execute o binário `client` diretamente.
+— reaplique o patch após cada update (o script detecta o binário novo e renova o
+backup). **Não abra pelo launcher** durante o uso do TibiaTrace; execute o binário
+`client` diretamente.
 
 **OTClient** (alternativa) — basta editar `config.lua` ou `init.lua`, sem patch:
 ```lua
